@@ -16,6 +16,7 @@ import { useAuth } from '../../hooks/useAuth.js';
 import { getRoleForOrg } from '../../utils/permissions.js';
 import Button from '../../components/Button.jsx';
 import ConfirmModal from '../../components/ConfirmModal.jsx';
+import GapAnalysisTab from './GapAnalysisTab.jsx';
 
 const STATUS_COLORS = {
   draft: 'bg-gray-100 text-gray-700',
@@ -64,6 +65,7 @@ const BASE_TABS = [
   { id: 'assessment', label: 'Assessment', icon: ClipboardList },
   { id: 'evidence', label: 'Evidence', icon: FileText },
   { id: 'delegates', label: 'Delegates', icon: UserCheck, roles: ['org_admin', 'platform_admin'] },
+  { id: 'gap-analysis', label: 'Gap Analysis', icon: AlertTriangle },
   { id: 'queries', label: 'Queries', icon: MessageSquare },
   { id: 'timeline', label: 'Timeline', icon: Clock },
 ];
@@ -295,6 +297,9 @@ export default function AuditWorkspacePage() {
       {activeTab === 'evidence' && <EvidenceTab responses={responses} />}
       {activeTab === 'delegates' && (
         <DelegatesTab audit={audit} delegates={delegates} onRefresh={() => fetchDelegates(id)} />
+      )}
+      {activeTab === 'gap-analysis' && (
+        <GapAnalysisTab auditId={audit.id} orgId={audit.organizationId} userOrgRole={userOrgRole} isPlatformAdmin={user?.isPlatformAdmin} />
       )}
       {activeTab === 'queries' && <QueriesTab audit={audit} sections={sections} user={user} userOrgRole={userOrgRole} />}
       {activeTab === 'timeline' && <TimelineTab audit={audit} />}
