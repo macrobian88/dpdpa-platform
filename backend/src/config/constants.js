@@ -49,6 +49,7 @@ export const QUEUES = {
   ORG_EXPORT: 'org-export',
   AUDIT_SCHEDULE: 'audit-schedule',
   NOTIFICATION_DIGEST: 'notification-digest',
+  SCHEDULED_REPORT: 'scheduled-report',
 };
 
 /** Notification type constants */

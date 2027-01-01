@@ -29,6 +29,7 @@ import PlatformQueryTemplate from './PlatformQueryTemplate.js';
 import TenantQueryTemplate from './TenantQueryTemplate.js';
 import NotificationPreference from './NotificationPreference.js';
 import RemediationItem from './RemediationItem.js';
+import ScheduledReport from './ScheduledReport.js';
 
 const models = {
   User,
@@ -61,6 +62,7 @@ const models = {
   TenantQueryTemplate,
   NotificationPreference,
   RemediationItem,
+  ScheduledReport,
 };
 
 Object.values(models).forEach((model) => {
