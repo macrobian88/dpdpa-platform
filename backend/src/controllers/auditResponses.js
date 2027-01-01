@@ -1,9 +1,11 @@
 import { v4 as uuidv4 } from 'uuid';
+import { Op } from 'sequelize';
 import { withTenantTransaction } from '../services/tenantContext.js';
 import AuditResponse from '../models/AuditResponse.js';
 import AuditResponseAnswer from '../models/AuditResponseAnswer.js';
 import AuditEvidence from '../models/AuditEvidence.js';
 import AuditEvent from '../models/AuditEvent.js';
+import FrameworkControl from '../models/FrameworkControl.js';
 import { uploadToS3 } from '../utils/s3.js';
 import logger from '../utils/logger.js';
 
@@ -208,6 +210,128 @@ export async function submitResponseHandler(req, res, next) {
     });
 
     res.json({ data: result });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * Applies review logic to a single response within a transaction.
+ * @param {object} params
+ * @returns {Promise<object>}
+ */
+async function applyReview({ responseId, tenantId, auditId, reviewStatus, reviewNotes, reviewerId, transaction }) {
+  const response = await AuditResponse.findByPk(responseId, {
+    include: [{ model: FrameworkControl, as: 'control', attributes: ['controlRef', 'title'] }],
+    transaction,
+    lock: true,
+  });
+  if (!response) throw Object.assign(new Error(`Response ${responseId} not found`), { statusCode: 404 });
+  if (response.auditId !== auditId) throw Object.assign(new Error('Response does not belong to this audit'), { statusCode: 403 });
+
+  if (response.reviewStatus !== 'pending') {
+    throw Object.assign(new Error(`Response ${responseId} is not pending review`), { statusCode: 409 });
+  }
+
+  const controlRef = response.control?.controlRef || response.controlId;
+
+  if (reviewStatus === 'accepted') {
+    await response.update({
+      reviewStatus: 'accepted',
+      reviewNotes: reviewNotes || null,
+      reviewedBy: reviewerId,
+      isLocked: true,
+      lockedAt: new Date(),
+    }, { transaction });
+
+    await AuditEvent.create({
+      tenantId,
+      auditId,
+      eventType: 'response_accepted',
+      description: `Control ${controlRef} accepted by assessor`,
+      metadata: { responseId, controlRef, reviewerId },
+      createdBy: reviewerId,
+    }, { transaction });
+  } else {
+    await response.update({
+      reviewStatus: 'rejected',
+      reviewNotes: reviewNotes || null,
+      reviewedBy: reviewerId,
+      isLocked: false,
+    }, { transaction });
+
+    await AuditEvent.create({
+      tenantId,
+      auditId,
+      eventType: 'response_rejected',
+      description: `Control ${controlRef} rejected by assessor: ${reviewNotes || '(no notes)'}`,
+      metadata: { responseId, controlRef, reviewerId, reviewNotes },
+      createdBy: reviewerId,
+    }, { transaction });
+  }
+
+  return response;
+}
+
+/**
+ * PATCH /api/audits/:auditId/responses/:responseId/review
+ * @param {import('express').Request} req
+ * @param {import('express').Response} res
+ * @param {import('express').NextFunction} next
+ */
+export async function reviewResponseHandler(req, res, next) {
+  try {
+    const { reviewStatus, reviewNotes } = req.body;
+    const result = await withTenantTransaction(req.tenantId, async (transaction) => {
+      return applyReview({
+        responseId: req.params.responseId,
+        tenantId: req.tenantId,
+        auditId: req.audit.id,
+        reviewStatus,
+        reviewNotes,
+        reviewerId: req.user.id,
+        transaction,
+      });
+    });
+
+    res.json({ data: result });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * POST /api/audits/:auditId/bulk-review
+ * @param {import('express').Request} req
+ * @param {import('express').Response} res
+ * @param {import('express').NextFunction} next
+ */
+export async function bulkReviewHandler(req, res, next) {
+  try {
+    const { responseIds, reviewStatus, reviewNotes } = req.body;
+    const results = await withTenantTransaction(req.tenantId, async (transaction) => {
+      const outcomes = [];
+      for (const responseId of responseIds) {
+        try {
+          await applyReview({
+            responseId,
+            tenantId: req.tenantId,
+            auditId: req.audit.id,
+            reviewStatus,
+            reviewNotes,
+            reviewerId: req.user.id,
+            transaction,
+          });
+          outcomes.push({ responseId, status: 'success' });
+        } catch (err) {
+          outcomes.push({ responseId, status: 'error', error: err.message });
+        }
+      }
+      return outcomes;
+    });
+
+    const hasErrors = results.some((r) => r.status === 'error');
+    res.status(hasErrors ? 207 : 200).json({ data: results });
   } catch (err) {
     next(err);
   }

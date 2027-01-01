@@ -8,13 +8,15 @@ import { resolveResponse } from '../middleware/resolveResponse.js';
 import { csrfProtect } from '../middleware/csrf.js';
 import { validate } from '../middleware/validate.js';
 import { lockCheck } from '../middleware/lockCheck.js';
-import { updateResponseSchema, saveAnswersSchema } from '../validators/auditResponses.js';
+import { updateResponseSchema, saveAnswersSchema, reviewResponseSchema, bulkReviewSchema } from '../validators/auditResponses.js';
 import {
   updateResponseHandler,
   saveAnswersHandler,
   uploadEvidenceHandler,
   deleteEvidenceHandler,
   submitResponseHandler,
+  reviewResponseHandler,
+  bulkReviewHandler,
 } from '../controllers/auditResponses.js';
 
 const upload = multer({
@@ -89,6 +91,31 @@ router.patch(
   authorize('platform_admin', 'org_admin', 'org_executive_rw'),
   lockCheck,
   submitResponseHandler,
+);
+
+// PATCH /api/audits/:auditId/responses/:responseId/review — accept or reject response
+router.patch(
+  '/:auditId/responses/:responseId/review',
+  auth,
+  resolveTenant,
+  resolveAudit,
+  resolveResponse,
+  csrfProtect,
+  authorize('platform_admin', 'assessment_executive'),
+  validate(reviewResponseSchema),
+  reviewResponseHandler,
+);
+
+// POST /api/audits/:auditId/bulk-review — accept or reject multiple responses
+router.post(
+  '/:auditId/bulk-review',
+  auth,
+  resolveTenant,
+  resolveAudit,
+  csrfProtect,
+  authorize('platform_admin', 'assessment_executive'),
+  validate(bulkReviewSchema),
+  bulkReviewHandler,
 );
 
 export default router;

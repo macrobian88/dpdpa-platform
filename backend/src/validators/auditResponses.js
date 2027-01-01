@@ -16,3 +16,16 @@ export const saveAnswersSchema = Joi.object({
     })
   ).min(1).required(),
 });
+
+/** PATCH /api/audits/:auditId/responses/:responseId/review */
+export const reviewResponseSchema = Joi.object({
+  reviewStatus: Joi.string().valid('accepted', 'rejected').required(),
+  reviewNotes: Joi.string().allow('', null).max(10000),
+});
+
+/** POST /api/audits/:auditId/bulk-review */
+export const bulkReviewSchema = Joi.object({
+  responseIds: Joi.array().items(Joi.string().uuid()).min(1).required(),
+  reviewStatus: Joi.string().valid('accepted', 'rejected').required(),
+  reviewNotes: Joi.string().allow('', null).max(10000),
+});
