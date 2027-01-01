@@ -97,7 +97,7 @@ export default function OrgDetailPage() {
 
       {/* Tab content */}
       {activeTab === 'overview' && <OrgOverviewTab org={org} onUpdate={fetchOrg} />}
-      {activeTab === 'sub-orgs' && <OrgSubOrgsTab orgId={id} />}
+      {activeTab === 'sub-orgs' && <OrgSubOrgsTab org={org} />}
       {activeTab === 'branding' && <OrgBrandingTab orgId={id} />}
       {activeTab === 'users' && <OrgUsersTab orgId={id} />}
       {activeTab === 'audits' && <OrgAuditsTab orgId={id} />}

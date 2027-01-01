@@ -31,3 +31,17 @@ export const updateOrganization = (id, payload) => api.patch(`/organizations/${i
  * @returns {Promise<import('axios').AxiosResponse<{data: object}>>}
  */
 export const toggleSdf = (id, payload) => api.patch(`/organizations/${id}/sdf`, payload);
+
+/**
+ * @param {string} parentId
+ * @param {object} [params] - { depth, status, search, page, limit }
+ * @returns {Promise<import('axios').AxiosResponse<{data: Array, meta: object}>>}
+ */
+export const listSubOrgs = (parentId, params) => api.get(`/organizations/${parentId}/sub-orgs`, { params });
+
+/**
+ * @param {string} parentId
+ * @param {object} payload
+ * @returns {Promise<import('axios').AxiosResponse<{data: object}>>}
+ */
+export const createSubOrg = (parentId, payload) => api.post(`/organizations/${parentId}/sub-orgs`, payload);
