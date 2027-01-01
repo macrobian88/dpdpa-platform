@@ -10,10 +10,10 @@ import FrameworksPage from '../pages/frameworks/FrameworksPage.jsx';
 import AuditsPage from '../pages/audits/AuditsPage.jsx';
 import QueriesPage from '../pages/queries/QueriesPage.jsx';
 import ReportsPage from '../pages/reports/ReportsPage.jsx';
-import UsersPage from '../pages/users/UsersPage.jsx';
 import UsersListPage from '../pages/users/UsersListPage.jsx';
 import InviteUserPage from '../pages/users/InviteUserPage.jsx';
 import UserDetailPage from '../pages/users/UserDetailPage.jsx';
+import OrgUsersPage from '../pages/organizations/OrgUsersPage.jsx';
 import SettingsPage from '../pages/settings/SettingsPage.jsx';
 import ProfilePage from '../pages/settings/ProfilePage.jsx';
 import ActivityLogsPage from '../pages/activity-logs/ActivityLogsPage.jsx';
@@ -114,7 +114,7 @@ export default function AppRoutes() {
           path="orgs/:orgId/users/*"
           element={
             <ProtectedRoute orgScoped resource="users" action="read">
-              <UsersPage />
+              <OrgUsersPage />
             </ProtectedRoute>
           }
         />
@@ -167,7 +167,7 @@ export default function AppRoutes() {
           path="users/*"
           element={
             <ProtectedRoute resource="users" action="read">
-              <UsersPage />
+              <UsersListPage />
             </ProtectedRoute>
           }
         />
