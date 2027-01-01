@@ -4,7 +4,7 @@ import {
   ArrowLeft, Play, Pause, Send, CheckCircle, Lock, Unlock,
   BarChart3, ClipboardList, FileText, MessageSquare, Clock,
   Shield, Users, UserPlus, UserCheck, X, ChevronDown, ChevronRight,
-  Upload, Download, Eye, AlertTriangle, Trash2, PenLine, Info,
+  Upload, Download, Eye, AlertTriangle, Trash2, PenLine, Info, Loader2,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { getAudit, updateAuditStatus, addAssignee, removeAssignee, unlockResponse, listDelegates, createDelegates, removeDelegate, initiateSignoff, verifySignoff, listSignoffs } from '../../api/audits.js';
@@ -17,6 +17,8 @@ import { getRoleForOrg } from '../../utils/permissions.js';
 import Button from '../../components/Button.jsx';
 import ConfirmModal from '../../components/ConfirmModal.jsx';
 import GapAnalysisTab from './GapAnalysisTab.jsx';
+import EvidenceTab, { PreviewModal, SCAN_STATUS_CONFIG, formatFileSize } from './EvidenceTab.jsx';
+import { uploadEvidence, deleteEvidence, previewEvidence, getControlTemplates, downloadTemplate } from '../../api/evidence.js';
 
 const STATUS_COLORS = {
   draft: 'bg-gray-100 text-gray-700',
@@ -294,7 +296,7 @@ export default function AuditWorkspacePage() {
       {activeTab === 'assessment' && (
         <AssessmentTab sections={sections} selectedSection={selectedSection} onSelectSection={setSelectedSection} expandedControl={expandedControl} onToggleControl={setExpandedControl} audit={audit} user={user} userOrgRole={userOrgRole} delegates={delegates} onRefresh={fetchAudit} />
       )}
-      {activeTab === 'evidence' && <EvidenceTab responses={responses} />}
+      {activeTab === 'evidence' && <EvidenceTab auditId={audit.id} sections={sections} />}
       {activeTab === 'delegates' && (
         <DelegatesTab audit={audit} delegates={delegates} onRefresh={() => fetchDelegates(id)} />
       )}
@@ -932,18 +934,14 @@ function AssessmentTab({ sections, selectedSection, onSelectSection, expandedCon
                       />
                     </div>
 
-                    <div>
-                      <label className="text-xs font-medium text-gray-500 uppercase">Evidence</label>
-                      <div className="mt-1 flex items-center gap-2">
-                        {!fieldsDisabled ? (
-                          <button className="flex items-center gap-1.5 rounded-lg border border-dashed border-gray-300 px-3 py-2 text-sm text-gray-500 hover:border-primary-400 hover:text-primary-600">
-                            <Upload size={14} /> Upload Evidence
-                          </button>
-                        ) : (
-                          <p className="text-xs text-gray-400">Uploads disabled while control is locked</p>
-                        )}
-                      </div>
-                    </div>
+                    <ControlEvidenceSection
+                      auditId={audit.id}
+                      responseId={resp.id}
+                      controlId={ctrl.id}
+                      evidence={resp.evidence || []}
+                      fieldsDisabled={fieldsDisabled}
+                      onRefresh={onRefresh}
+                    />
                   </div>
                 )}
               </div>
@@ -1242,50 +1240,247 @@ function DelegatesTab({ audit, delegates, onRefresh }) {
   );
 }
 
-function EvidenceTab({ responses }) {
-  const allEvidence = responses.flatMap((r) =>
-    (r.evidence || []).map((e) => ({ ...e, controlRef: r.control?.controlRef, controlTitle: r.control?.title }))
-  );
+function ControlEvidenceSection({ auditId, responseId, controlId, evidence, fieldsDisabled, onRefresh }) {
+  const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [previewModal, setPreviewModal] = useState(null);
+  const [templates, setTemplates] = useState({ platform: [], tenant: [] });
+  const [loadingTemplates, setLoadingTemplates] = useState(false);
+  const [showTemplates, setShowTemplates] = useState(false);
+  const [dragOver, setDragOver] = useState(false);
 
-  if (allEvidence.length === 0) {
-    return <div className="py-12 text-center text-gray-400">No evidence uploaded yet</div>;
-  }
+  const ALLOWED_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'text/csv', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'];
+  const MAX_SIZE = 25 * 1024 * 1024;
+
+  const handleFileUpload = async (file) => {
+    if (!ALLOWED_TYPES.includes(file.type)) {
+      toast.error('File type not allowed. Accepted: PDF, JPEG, PNG, CSV, XLSX');
+      return;
+    }
+    if (file.size > MAX_SIZE) {
+      toast.error('File exceeds 25MB limit');
+      return;
+    }
+
+    setUploading(true);
+    setUploadProgress(0);
+
+    const formData = new FormData();
+    formData.append('file', file);
+
+    try {
+      const { data } = await uploadEvidence(auditId, responseId, formData);
+      const result = data.data;
+      if (result.scanStatus === 'scanning') {
+        toast.success(`"${result.fileName}" uploaded — virus scan in progress`);
+      } else {
+        toast.success(`"${result.fileName}" uploaded`);
+      }
+      onRefresh();
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Upload failed');
+    } finally {
+      setUploading(false);
+      setUploadProgress(0);
+    }
+  };
+
+  const handleDrop = (e) => {
+    e.preventDefault();
+    setDragOver(false);
+    const file = e.dataTransfer.files?.[0];
+    if (file) handleFileUpload(file);
+  };
+
+  const handleInputChange = (e) => {
+    const file = e.target.files?.[0];
+    if (file) handleFileUpload(file);
+    e.target.value = '';
+  };
+
+  const handleDelete = async (evidenceId) => {
+    try {
+      await deleteEvidence(auditId, responseId, evidenceId);
+      toast.success('Evidence deleted');
+      onRefresh();
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Failed to delete');
+    }
+  };
+
+  const handlePreview = async (item) => {
+    if (item.scanStatus !== 'clean') {
+      toast.error('File is not available — scan pending or failed');
+      return;
+    }
+    try {
+      const { data } = await previewEvidence(item.id);
+      setPreviewModal(data.data);
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Failed to load preview');
+    }
+  };
+
+  const handleDownload = async (item) => {
+    if (item.scanStatus !== 'clean') {
+      toast.error('File is not available — scan pending or failed');
+      return;
+    }
+    try {
+      const { data } = await previewEvidence(item.id);
+      const a = document.createElement('a');
+      a.href = data.data.url;
+      a.download = data.data.fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Failed to download');
+    }
+  };
+
+  const loadTemplates = async () => {
+    if (showTemplates) { setShowTemplates(false); return; }
+    if (!controlId) return;
+    setLoadingTemplates(true);
+    setShowTemplates(true);
+    try {
+      const { data } = await getControlTemplates(controlId);
+      setTemplates(data.data || { platform: [], tenant: [] });
+    } catch { /* templates are optional */ }
+    setLoadingTemplates(false);
+  };
+
+  const handleDownloadTemplate = async (templateId) => {
+    try {
+      const { data } = await downloadTemplate(templateId);
+      const a = document.createElement('a');
+      a.href = data.data.url;
+      a.download = data.data.fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Failed to download template');
+    }
+  };
+
+  const allTemplates = [...(templates.platform || []), ...(templates.tenant || [])];
 
   return (
-    <div className="overflow-hidden rounded-lg border border-gray-200">
-      <table className="min-w-full divide-y divide-gray-200">
-        <thead className="bg-gray-50">
-          <tr>
-            <th className="px-4 py-3 text-left text-xs font-medium uppercase text-gray-500">File</th>
-            <th className="px-4 py-3 text-left text-xs font-medium uppercase text-gray-500">Control</th>
-            <th className="px-4 py-3 text-left text-xs font-medium uppercase text-gray-500">Type</th>
-            <th className="px-4 py-3 text-left text-xs font-medium uppercase text-gray-500">Size</th>
-            <th className="px-4 py-3 text-left text-xs font-medium uppercase text-gray-500">Uploaded</th>
-            <th className="px-4 py-3 text-right text-xs font-medium uppercase text-gray-500">Actions</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-gray-200 bg-white">
-          {allEvidence.map((e) => (
-            <tr key={e.id} className="hover:bg-gray-50">
-              <td className="px-4 py-3 text-sm font-medium text-gray-900">{e.fileName}</td>
-              <td className="px-4 py-3 text-sm text-gray-600">{e.controlRef} — {e.controlTitle}</td>
-              <td className="px-4 py-3 text-sm text-gray-500">{e.mimeType}</td>
-              <td className="px-4 py-3 text-sm text-gray-500">{(e.fileSize / 1024).toFixed(1)} KB</td>
-              <td className="px-4 py-3 text-sm text-gray-500">{new Date(e.createdAt).toLocaleDateString()}</td>
-              <td className="px-4 py-3">
-                <div className="flex justify-end gap-1">
-                  <button className="rounded p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600" title="Preview">
-                    <Eye size={16} />
+    <div className="space-y-3">
+      <label className="text-xs font-medium text-gray-500 uppercase">Evidence</label>
+
+      {/* Uploaded files */}
+      {evidence.length > 0 && (
+        <div className="space-y-1.5">
+          {evidence.map((e) => {
+            const scan = SCAN_STATUS_CONFIG[e.scanStatus] || SCAN_STATUS_CONFIG.scanning;
+            const ScanIcon = scan.icon;
+            return (
+              <div key={e.id} className="flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-2">
+                <FileText size={14} className="shrink-0 text-gray-400" />
+                <span className="flex-1 truncate text-sm text-gray-700">{e.fileName}</span>
+                <span className="text-xs text-gray-400">v{e.version}</span>
+                <span className={`inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-medium ${scan.color}`}>
+                  <ScanIcon size={10} className={scan.animate ? 'animate-spin' : ''} /> {scan.label}
+                </span>
+                <button onClick={() => handlePreview(e)} disabled={e.scanStatus !== 'clean'} className="rounded p-1 text-gray-400 hover:text-gray-600 disabled:opacity-30" title="Preview">
+                  <Eye size={14} />
+                </button>
+                <button onClick={() => handleDownload(e)} disabled={e.scanStatus !== 'clean'} className="rounded p-1 text-gray-400 hover:text-gray-600 disabled:opacity-30" title="Download">
+                  <Download size={14} />
+                </button>
+                {!fieldsDisabled && (
+                  <button onClick={() => handleDelete(e.id)} className="rounded p-1 text-gray-400 hover:text-red-500" title="Delete">
+                    <Trash2 size={14} />
                   </button>
-                  <button className="rounded p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600" title="Download">
-                    <Download size={16} />
-                  </button>
-                </div>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Upload dropzone */}
+      {!fieldsDisabled && (
+        <div
+          onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+          onDragLeave={() => setDragOver(false)}
+          onDrop={handleDrop}
+          className={`relative rounded-lg border-2 border-dashed px-4 py-4 text-center transition ${
+            dragOver ? 'border-primary-400 bg-primary-50' : 'border-gray-300 hover:border-gray-400'
+          }`}
+        >
+          {uploading ? (
+            <div className="space-y-2">
+              <Loader2 size={20} className="mx-auto animate-spin text-primary-500" />
+              <p className="text-sm text-gray-600">Uploading...</p>
+              <div className="mx-auto h-1.5 w-48 overflow-hidden rounded-full bg-gray-200">
+                <div className="h-full rounded-full bg-primary-500 transition-all" style={{ width: `${uploadProgress}%` }} />
+              </div>
+            </div>
+          ) : (
+            <>
+              <Upload size={20} className="mx-auto mb-1 text-gray-400" />
+              <p className="text-sm text-gray-500">
+                Drag & drop or{' '}
+                <label className="cursor-pointer font-medium text-primary-600 hover:text-primary-700">
+                  browse
+                  <input type="file" className="hidden" accept=".pdf,.jpg,.jpeg,.png,.csv,.xlsx" onChange={handleInputChange} />
+                </label>
+              </p>
+              <p className="mt-0.5 text-xs text-gray-400">PDF, JPEG, PNG, CSV, XLSX — max 25MB</p>
+            </>
+          )}
+        </div>
+      )}
+
+      {fieldsDisabled && evidence.length === 0 && (
+        <p className="text-xs text-gray-400">Uploads disabled while control is locked</p>
+      )}
+
+      {/* Templates */}
+      {controlId && (
+        <div>
+          <button onClick={loadTemplates} className="flex items-center gap-1 text-xs font-medium text-primary-600 hover:text-primary-700">
+            {showTemplates ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+            Templates
+          </button>
+          {showTemplates && (
+            <div className="mt-1.5 space-y-1">
+              {loadingTemplates ? (
+                <p className="text-xs text-gray-400">Loading templates...</p>
+              ) : allTemplates.length === 0 ? (
+                <p className="text-xs text-gray-400">No templates available for this control</p>
+              ) : (
+                allTemplates.map((t) => (
+                  <div key={t.id} className="flex items-center gap-2 rounded border border-gray-100 bg-gray-50 px-2 py-1.5">
+                    <FileText size={12} className="shrink-0 text-gray-400" />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-xs font-medium text-gray-700">{t.name}</p>
+                      {t.description && <p className="truncate text-[10px] text-gray-400">{t.description}</p>}
+                    </div>
+                    <button onClick={() => handleDownloadTemplate(t.id)} className="shrink-0 rounded p-1 text-primary-600 hover:bg-primary-50" title="Download Template">
+                      <Download size={12} />
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Preview Modal */}
+      {previewModal && (
+        <PreviewModal
+          url={previewModal.url}
+          fileName={previewModal.fileName}
+          mimeType={previewModal.mimeType}
+          onClose={() => setPreviewModal(null)}
+        />
+      )}
     </div>
   );
 }

@@ -25,6 +25,7 @@ import QueryTemplatesPage from '../pages/settings/QueryTemplatesPage.jsx';
 import NotificationPreferencesPage from '../pages/settings/NotificationPreferencesPage.jsx';
 import CompareReportsPage from '../pages/reports/CompareReportsPage.jsx';
 import ScheduledReportsPage from '../pages/settings/ScheduledReportsPage.jsx';
+import EvidenceTemplatesPage from '../pages/settings/EvidenceTemplatesPage.jsx';
 
 /**
  * Application route definitions with per-org role-based guards.
@@ -175,6 +176,16 @@ export default function AppRoutes() {
           element={
             <ProtectedRoute resource="settings" action="manage">
               <ScheduledReportsPage />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Platform admin: evidence templates */}
+        <Route
+          path="settings/evidence-templates"
+          element={
+            <ProtectedRoute resource="settings" action="manage">
+              <EvidenceTemplatesPage />
             </ProtectedRoute>
           }
         />
