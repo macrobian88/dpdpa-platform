@@ -11,6 +11,9 @@ import AuditsPage from '../pages/audits/AuditsPage.jsx';
 import QueriesPage from '../pages/queries/QueriesPage.jsx';
 import ReportsPage from '../pages/reports/ReportsPage.jsx';
 import UsersPage from '../pages/users/UsersPage.jsx';
+import UsersListPage from '../pages/users/UsersListPage.jsx';
+import InviteUserPage from '../pages/users/InviteUserPage.jsx';
+import UserDetailPage from '../pages/users/UserDetailPage.jsx';
 import SettingsPage from '../pages/settings/SettingsPage.jsx';
 import ProfilePage from '../pages/settings/ProfilePage.jsx';
 import ActivityLogsPage from '../pages/activity-logs/ActivityLogsPage.jsx';
@@ -37,6 +40,32 @@ export default function AppRoutes() {
       >
         <Route index element={<Navigate to="/dashboard" replace />} />
         <Route path="dashboard" element={<DashboardPage />} />
+
+        {/* Platform admin: user management */}
+        <Route
+          path="users"
+          element={
+            <ProtectedRoute resource="users" action="manage">
+              <UsersListPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="users/invite"
+          element={
+            <ProtectedRoute resource="users" action="manage">
+              <InviteUserPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="users/:id"
+          element={
+            <ProtectedRoute resource="users" action="manage">
+              <UserDetailPage />
+            </ProtectedRoute>
+          }
+        />
 
         {/* Platform-level routes */}
         <Route
