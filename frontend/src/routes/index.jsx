@@ -16,7 +16,9 @@ import SettingsPage from '../pages/settings/SettingsPage.jsx';
 import ActivityLogsPage from '../pages/activity-logs/ActivityLogsPage.jsx';
 
 /**
- * Application route definitions with role-based guards.
+ * Application route definitions with per-org role-based guards.
+ * Every protected route is wrapped in ProtectedRoute.
+ * Org-scoped routes check user has assignment to the target org.
  * @returns {JSX.Element}
  */
 export default function AppRoutes() {
@@ -27,17 +29,133 @@ export default function AppRoutes() {
       <Route element={<AuthLayout><ForgotPasswordPage /></AuthLayout>} path="/forgot-password" />
 
       {/* Protected dashboard routes */}
-      <Route element={<ProtectedRoute><DashboardLayout /></ProtectedRoute>}>
+      <Route
+        element={
+          <ProtectedRoute>
+            <DashboardLayout />
+          </ProtectedRoute>
+        }
+      >
         <Route index element={<Navigate to="/dashboard" replace />} />
         <Route path="dashboard" element={<DashboardPage />} />
-        <Route path="organizations/*" element={<ProtectedRoute resource="organizations" action="read"><OrganizationsPage /></ProtectedRoute>} />
-        <Route path="frameworks/*" element={<ProtectedRoute resource="frameworks" action="read"><FrameworksPage /></ProtectedRoute>} />
-        <Route path="audits/*" element={<ProtectedRoute resource="audits" action="read"><AuditsPage /></ProtectedRoute>} />
-        <Route path="queries/*" element={<ProtectedRoute resource="queries" action="read"><QueriesPage /></ProtectedRoute>} />
-        <Route path="reports/*" element={<ProtectedRoute resource="reports" action="read"><ReportsPage /></ProtectedRoute>} />
-        <Route path="users/*" element={<ProtectedRoute resource="users" action="read"><UsersPage /></ProtectedRoute>} />
-        <Route path="settings" element={<ProtectedRoute resource="settings" action="read"><SettingsPage /></ProtectedRoute>} />
-        <Route path="activity-logs" element={<ProtectedRoute resource="activity-logs" action="read"><ActivityLogsPage /></ProtectedRoute>} />
+
+        {/* Platform-level routes */}
+        <Route
+          path="organizations/*"
+          element={
+            <ProtectedRoute resource="organizations" action="read">
+              <OrganizationsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="frameworks/*"
+          element={
+            <ProtectedRoute resource="frameworks" action="read">
+              <FrameworksPage />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Org-scoped routes */}
+        <Route
+          path="orgs/:orgId/audits/*"
+          element={
+            <ProtectedRoute orgScoped resource="audits" action="read">
+              <AuditsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="orgs/:orgId/queries/*"
+          element={
+            <ProtectedRoute orgScoped resource="queries" action="read">
+              <QueriesPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="orgs/:orgId/reports/*"
+          element={
+            <ProtectedRoute orgScoped resource="reports" action="read">
+              <ReportsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="orgs/:orgId/users/*"
+          element={
+            <ProtectedRoute orgScoped resource="users" action="read">
+              <UsersPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="orgs/:orgId/settings"
+          element={
+            <ProtectedRoute orgScoped resource="settings" action="read">
+              <SettingsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="orgs/:orgId/activity-logs"
+          element={
+            <ProtectedRoute orgScoped resource="activity-logs" action="read">
+              <ActivityLogsPage />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Legacy non-org-scoped fallbacks */}
+        <Route
+          path="audits/*"
+          element={
+            <ProtectedRoute resource="audits" action="read">
+              <AuditsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="queries/*"
+          element={
+            <ProtectedRoute resource="queries" action="read">
+              <QueriesPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="reports/*"
+          element={
+            <ProtectedRoute resource="reports" action="read">
+              <ReportsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="users/*"
+          element={
+            <ProtectedRoute resource="users" action="read">
+              <UsersPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="settings"
+          element={
+            <ProtectedRoute resource="settings" action="read">
+              <SettingsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="activity-logs"
+          element={
+            <ProtectedRoute resource="activity-logs" action="read">
+              <ActivityLogsPage />
+            </ProtectedRoute>
+          }
+        />
       </Route>
 
       {/* Fallback */}
