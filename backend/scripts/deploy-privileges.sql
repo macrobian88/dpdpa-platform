@@ -52,11 +52,11 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON scheduled_reports TO app_user;
 -- PLATFORM TABLES — per-table access levels (NO RLS, sensitive data)
 -- ---------------------------------------------------------------------------
 
--- Frameworks: read-only (managed by platform_admin via seeds/migrations)
-GRANT SELECT ON frameworks TO app_user;
-GRANT SELECT ON framework_sections TO app_user;
-GRANT SELECT ON framework_controls TO app_user;
-GRANT SELECT ON control_questions TO app_user;
+-- Frameworks: full DML (platform_admin CRUD via app_user; no RLS — authorization in controller)
+GRANT SELECT, INSERT, UPDATE, DELETE ON frameworks TO app_user;
+GRANT SELECT, INSERT, UPDATE, DELETE ON framework_sections TO app_user;
+GRANT SELECT, INSERT, UPDATE, DELETE ON framework_controls TO app_user;
+GRANT SELECT, INSERT, UPDATE, DELETE ON control_questions TO app_user;
 
 -- Platform templates: read-only (available to all tenants)
 GRANT SELECT ON platform_query_templates TO app_user;

@@ -19,6 +19,7 @@ import orgUsersRoutes from './routes/orgUsers.js';
 import meRoutes from './routes/me.js';
 import organizationsRoutes from './routes/organizations.js';
 import orgExportRoutes from './routes/orgExport.js';
+import frameworkRoutes, { controlRouter, controlMoveRouter, questionRouter } from './routes/frameworks.js';
 
 const app = express();
 
@@ -68,6 +69,10 @@ app.use('/api/me', meRoutes);
 app.use('/api/orgs/:orgId/users', orgUsersRoutes);
 app.use('/api/organizations', organizationsRoutes);
 app.use('/api/organizations/:orgId/export', orgExportRoutes);
+app.use('/api/frameworks', frameworkRoutes);
+app.use('/api/sections/:sectionId/controls', controlRouter);
+app.use('/api/controls/:controlId', controlMoveRouter);
+app.use('/api/controls/:controlId/questions', questionRouter);
 
 // ---------------------------------------------------------------------------
 // 404 catch-all
