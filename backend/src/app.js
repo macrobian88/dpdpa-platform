@@ -34,6 +34,8 @@ import { auditGapRouter, remediationRouter } from './routes/gapAnalysis.js';
 import comparisonReportRoutes from './routes/comparisonReports.js';
 import scheduledReportRoutes from './routes/scheduledReports.js';
 import activityLogRoutes from './routes/activityLogs.js';
+import { auditEvidenceRouter, evidenceRouter } from './routes/evidence.js';
+import { platformTemplateRouter, tenantTemplateRouter, controlTemplateRouter, templateDownloadRouter } from './routes/evidenceTemplates.js';
 
 const app = express();
 
@@ -105,6 +107,12 @@ app.use('/api/remediation', remediationRouter);
 app.use('/api/reports', comparisonReportRoutes);
 app.use('/api/scheduled-reports', scheduledReportRoutes);
 app.use('/api/activity-logs', activityLogRoutes);
+app.use('/api/audits', auditEvidenceRouter);
+app.use('/api/evidence', evidenceRouter);
+app.use('/api/platform-evidence-templates', platformTemplateRouter);
+app.use('/api/evidence-templates', tenantTemplateRouter);
+app.use('/api/controls/:controlId/templates', controlTemplateRouter);
+app.use('/api/evidence-templates', templateDownloadRouter);
 
 // ---------------------------------------------------------------------------
 // 404 catch-all

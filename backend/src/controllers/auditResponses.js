@@ -1,5 +1,6 @@
 import { v4 as uuidv4 } from 'uuid';
 import { Op } from 'sequelize';
+import { Queue } from 'bullmq';
 import { withTenantTransaction } from '../services/tenantContext.js';
 import AuditResponse from '../models/AuditResponse.js';
 import AuditResponseAnswer from '../models/AuditResponseAnswer.js';
@@ -7,6 +8,8 @@ import AuditEvidence from '../models/AuditEvidence.js';
 import AuditEvent from '../models/AuditEvent.js';
 import FrameworkControl from '../models/FrameworkControl.js';
 import { uploadToS3 } from '../utils/s3.js';
+import redis from '../config/redis.js';
+import { QUEUES } from '../config/constants.js';
 import logger from '../utils/logger.js';
 
 const EVIDENCE_MAX_SIZE = 25 * 1024 * 1024;
@@ -97,6 +100,7 @@ export async function saveAnswersHandler(req, res, next) {
 
 /**
  * POST /api/audits/:auditId/responses/:responseId/evidence
+ * Quarantine-and-release workflow: uploads to quarantine, enqueues virus scan.
  * @param {import('express').Request} req
  * @param {import('express').Response} res
  * @param {import('express').NextFunction} next
@@ -117,6 +121,7 @@ export async function uploadEvidenceHandler(req, res, next) {
     }
 
     const responseId = req.params.responseId;
+    const uploadId = uuidv4();
 
     const evidence = await withTenantTransaction(req.tenantId, async (transaction) => {
       const existing = await AuditEvidence.findOne({
@@ -125,28 +130,43 @@ export async function uploadEvidenceHandler(req, res, next) {
         transaction,
       });
       const version = existing ? existing.version + 1 : 1;
+      const previousVersionId = existing ? existing.id : null;
 
-      const s3Key = `evidence/${req.tenantId}/${req.audit.id}/${responseId}/${uuidv4()}-${file.originalname}`;
-      await uploadToS3({ buffer: file.buffer, key: s3Key, contentType: file.mimetype });
+      const quarantinePath = `tenants/${req.tenantId}/quarantine/${uploadId}/${file.originalname}`;
+      await uploadToS3({ buffer: file.buffer, key: quarantinePath, contentType: file.mimetype });
 
       return AuditEvidence.create({
         tenantId: req.tenantId,
         auditResponseId: responseId,
         fileName: file.originalname,
-        filePath: s3Key,
+        filePath: quarantinePath,
         fileSize: file.size,
         mimeType: file.mimetype,
         version,
+        previousVersionId,
+        scanStatus: 'scanning',
+        quarantinePath,
+        permanentPath: null,
         uploadedBy: req.user.id,
       }, { transaction });
     });
 
+    const virusScanQueue = new Queue(QUEUES.VIRUS_SCAN, { connection: redis });
+    await virusScanQueue.add(`scan-${evidence.id}`, {
+      evidenceId: evidence.id,
+      tenantId: req.tenantId,
+      auditId: req.audit.id,
+      quarantinePath: evidence.quarantinePath,
+      fileName: file.originalname,
+    }, { jobId: `scan-${evidence.id}` });
+
     res.status(201).json({ data: {
       id: evidence.id,
       fileName: evidence.fileName,
-      filePath: evidence.filePath,
       fileSize: evidence.fileSize,
       version: evidence.version,
+      scanStatus: evidence.scanStatus,
+      previousVersionId: evidence.previousVersionId,
     } });
   } catch (err) {
     next(err);

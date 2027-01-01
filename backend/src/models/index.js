@@ -32,6 +32,8 @@ import RemediationItem from './RemediationItem.js';
 import ScheduledReport from './ScheduledReport.js';
 import OutboxEvent from './OutboxEvent.js';
 import ActivityLog from './ActivityLog.js';
+import PlatformEvidenceTemplate from './PlatformEvidenceTemplate.js';
+import TenantEvidenceTemplate from './TenantEvidenceTemplate.js';
 
 const models = {
   User,
@@ -67,6 +69,8 @@ const models = {
   ScheduledReport,
   OutboxEvent,
   ActivityLog,
+  PlatformEvidenceTemplate,
+  TenantEvidenceTemplate,
 };
 
 Object.values(models).forEach((model) => {

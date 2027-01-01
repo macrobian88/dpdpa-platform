@@ -60,8 +60,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON control_questions TO app_user;
 
 -- Platform templates: full DML for query templates (platform_admin CRUD via app_user; no RLS — authorization in controller)
 GRANT SELECT, INSERT, UPDATE, DELETE ON platform_query_templates TO app_user;
--- Evidence templates remain read-only (available to all tenants)
-GRANT SELECT ON platform_evidence_templates TO app_user;
+-- Evidence templates: full DML for platform_admin CRUD via app_user (authorization in controller)
+GRANT SELECT, INSERT, UPDATE, DELETE ON platform_evidence_templates TO app_user;
 
 -- Platform settings: read-only (runtime reads for config inheritance)
 GRANT SELECT ON platform_settings TO app_user;

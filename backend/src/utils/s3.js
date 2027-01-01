@@ -2,6 +2,8 @@ import {
   S3Client,
   PutObjectCommand,
   GetObjectCommand,
+  CopyObjectCommand,
+  DeleteObjectCommand,
   HeadBucketCommand,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
@@ -61,6 +63,48 @@ export async function testS3Connection() {
     logger.error('S3 connection check failed:', error.message);
     return false;
   }
+}
+
+/**
+ * Copies an S3 object from one key to another within the same bucket.
+ * @param {string} sourceKey - Source object key
+ * @param {string} destinationKey - Destination object key
+ * @returns {Promise<object>} S3 CopyObject response
+ */
+export async function copyS3Object(sourceKey, destinationKey) {
+  const command = new CopyObjectCommand({
+    Bucket: env.AWS_S3_BUCKET,
+    CopySource: `${env.AWS_S3_BUCKET}/${sourceKey}`,
+    Key: destinationKey,
+    ServerSideEncryption: 'AES256',
+  });
+  return s3Client.send(command);
+}
+
+/**
+ * Deletes an object from S3.
+ * @param {string} key - S3 object key
+ * @returns {Promise<object>} S3 DeleteObject response
+ */
+export async function deleteS3Object(key) {
+  const command = new DeleteObjectCommand({
+    Bucket: env.AWS_S3_BUCKET,
+    Key: key,
+  });
+  return s3Client.send(command);
+}
+
+/**
+ * Gets an S3 object's body as a readable stream.
+ * @param {string} key - S3 object key
+ * @returns {Promise<import('@aws-sdk/client-s3').GetObjectCommandOutput>}
+ */
+export async function getS3Object(key) {
+  const command = new GetObjectCommand({
+    Bucket: env.AWS_S3_BUCKET,
+    Key: key,
+  });
+  return s3Client.send(command);
 }
 
 export { s3Client };
