@@ -33,3 +33,12 @@ export const createDelegates = (auditId, payload) => api.post(`/audits/${auditId
 
 /** @param {string} auditId @param {string} delegateId */
 export const removeDelegate = (auditId, delegateId) => api.delete(`/audits/${auditId}/delegates/${delegateId}`);
+
+/** @param {string} auditId */
+export const initiateSignoff = (auditId) => api.post(`/audits/${auditId}/signoff`);
+
+/** @param {string} auditId @param {object} payload - { otp } */
+export const verifySignoff = (auditId, payload) => api.post(`/audits/${auditId}/signoff/verify`, payload);
+
+/** @param {string} auditId */
+export const listSignoffs = (auditId) => api.get(`/audits/${auditId}/signoffs`);

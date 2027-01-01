@@ -4,10 +4,10 @@ import {
   ArrowLeft, Play, Pause, Send, CheckCircle, Lock, Unlock,
   BarChart3, ClipboardList, FileText, MessageSquare, Clock,
   Shield, Users, UserPlus, UserCheck, X, ChevronDown, ChevronRight,
-  Upload, Download, Eye, AlertTriangle, Trash2,
+  Upload, Download, Eye, AlertTriangle, Trash2, PenLine, Info,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { getAudit, updateAuditStatus, addAssignee, removeAssignee, unlockResponse, listDelegates, createDelegates, removeDelegate } from '../../api/audits.js';
+import { getAudit, updateAuditStatus, addAssignee, removeAssignee, unlockResponse, listDelegates, createDelegates, removeDelegate, initiateSignoff, verifySignoff, listSignoffs } from '../../api/audits.js';
 import { listOrgUsers } from '../../api/orgUsers.js';
 import { useAuth } from '../../hooks/useAuth.js';
 import { getRoleForOrg } from '../../utils/permissions.js';
@@ -104,12 +104,20 @@ export default function AuditWorkspacePage() {
   const [selectedSection, setSelectedSection] = useState(null);
   const [expandedControl, setExpandedControl] = useState(null);
   const [delegates, setDelegates] = useState([]);
+  const [signoffs, setSignoffs] = useState([]);
 
   const fetchDelegates = useCallback(async (auditId) => {
     try {
       const { data } = await listDelegates(auditId);
       setDelegates(data.data || []);
     } catch { /* delegates are optional — fail silently */ }
+  }, []);
+
+  const fetchSignoffs = useCallback(async (auditId) => {
+    try {
+      const { data } = await listSignoffs(auditId);
+      setSignoffs(data.data || []);
+    } catch { /* signoffs are optional — fail silently */ }
   }, []);
 
   const fetchAudit = useCallback(async () => {
@@ -128,7 +136,7 @@ export default function AuditWorkspacePage() {
     }
   }, [id, navigate, selectedSection]);
 
-  useEffect(() => { fetchAudit(); fetchDelegates(id); }, [fetchAudit, fetchDelegates, id]);
+  useEffect(() => { fetchAudit(); fetchDelegates(id); fetchSignoffs(id); }, [fetchAudit, fetchDelegates, fetchSignoffs, id]);
 
   const handleStatusChange = async () => {
     if (!statusModal) return;
@@ -190,6 +198,10 @@ export default function AuditWorkspacePage() {
     return false;
   });
 
+  const assessorSignoff = signoffs.find((s) => s.role === 'assessor' && s.otpVerified);
+  const orgAdminSignoff = signoffs.find((s) => s.role === 'org_admin' && s.otpVerified);
+  const bothSigned = !!assessorSignoff && !!orgAdminSignoff;
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -216,17 +228,34 @@ export default function AuditWorkspacePage() {
           </div>
         </div>
 
-        <div className="flex gap-2">
-          {transitions.map((t) => (
-            <Button
-              key={t.to}
-              variant={t.variant}
-              size="sm"
-              onClick={() => setStatusModal(t)}
-            >
-              <t.icon size={14} className="mr-1" /> {t.label}
-            </Button>
-          ))}
+        <div className="flex items-center gap-2">
+          {transitions.map((t) => {
+            const isCloseDisabled = t.to === 'closed' && (!bothSigned || !user?.isPlatformAdmin);
+            return (
+              <div key={t.to} className="relative group">
+                <Button
+                  variant={t.variant}
+                  size="sm"
+                  onClick={() => setStatusModal(t)}
+                  disabled={isCloseDisabled}
+                >
+                  <t.icon size={14} className="mr-1" /> {t.label}
+                </Button>
+                {isCloseDisabled && (
+                  <div className="absolute right-0 top-full z-20 mt-1 hidden w-56 rounded-lg bg-gray-900 px-3 py-2 text-xs text-white shadow-lg group-hover:block">
+                    <div className="flex items-start gap-1.5">
+                      <Info size={12} className="mt-0.5 shrink-0" />
+                      <span>
+                        {!bothSigned
+                          ? 'Both assessor and org admin must sign off before closing'
+                          : 'Only platform admins can close the audit'}
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
       </div>
 
@@ -255,7 +284,7 @@ export default function AuditWorkspacePage() {
 
       {/* Tab Content */}
       {activeTab === 'overview' && (
-        <OverviewTab audit={audit} progress={progress} pct={pct} totalControls={totalControls} completedControls={completedControls} sections={sections} assignees={assignees} onRemoveAssignee={handleRemoveAssignee} user={user} onRefresh={fetchAudit} />
+        <OverviewTab audit={audit} progress={progress} pct={pct} totalControls={totalControls} completedControls={completedControls} sections={sections} assignees={assignees} onRemoveAssignee={handleRemoveAssignee} user={user} userOrgRole={userOrgRole} signoffs={signoffs} onRefreshSignoffs={() => fetchSignoffs(id)} onRefresh={fetchAudit} />
       )}
       {activeTab === 'assessment' && (
         <AssessmentTab sections={sections} selectedSection={selectedSection} onSelectSection={setSelectedSection} expandedControl={expandedControl} onToggleControl={setExpandedControl} audit={audit} user={user} userOrgRole={userOrgRole} delegates={delegates} onRefresh={fetchAudit} />
@@ -279,7 +308,7 @@ export default function AuditWorkspacePage() {
   );
 }
 
-function OverviewTab({ audit, progress, pct, totalControls, completedControls, sections, assignees, onRemoveAssignee, user, onRefresh }) {
+function OverviewTab({ audit, progress, pct, totalControls, completedControls, sections, assignees, onRemoveAssignee, user, userOrgRole, signoffs, onRefreshSignoffs, onRefresh }) {
   const byStatus = progress.byStatus || {};
   const isPlatformAdmin = user?.isPlatformAdmin;
 
@@ -402,7 +431,177 @@ function OverviewTab({ audit, progress, pct, totalControls, completedControls, s
             </ul>
           )}
         </div>
+
+        {/* Sign-Off section — visible when audit is completed or closed */}
+        {(audit.status === 'completed' || audit.status === 'closed') && (
+          <SignOffCard
+            audit={audit}
+            user={user}
+            userOrgRole={userOrgRole}
+            signoffs={signoffs}
+            onRefresh={onRefreshSignoffs}
+          />
+        )}
       </div>
+    </div>
+  );
+}
+
+function SignOffCard({ audit, user, userOrgRole, signoffs, onRefresh }) {
+  const [step, setStep] = useState(null); // null | 'confirm' | 'otp'
+  const [otpValue, setOtpValue] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  const assessorSignoff = signoffs.find((s) => s.role === 'assessor' && s.otpVerified);
+  const orgAdminSignoff = signoffs.find((s) => s.role === 'org_admin' && s.otpVerified);
+
+  const isAssessor = userOrgRole === 'assessment_executive' || user?.isPlatformAdmin;
+  const isOrgAdmin = userOrgRole === 'org_admin';
+
+  const canSign =
+    (isAssessor && !assessorSignoff) || (isOrgAdmin && !orgAdminSignoff);
+
+  const handleInitiate = async () => {
+    setLoading(true);
+    try {
+      await initiateSignoff(audit.id);
+      toast.success('OTP sent to your email');
+      setStep('otp');
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Failed to initiate sign-off');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleVerify = async () => {
+    if (otpValue.length !== 6) return;
+    setLoading(true);
+    try {
+      await verifySignoff(audit.id, { otp: otpValue });
+      toast.success('Sign-off recorded');
+      setStep(null);
+      setOtpValue('');
+      onRefresh();
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Invalid or expired OTP');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="rounded-lg border border-gray-200 bg-white p-6">
+      <div className="flex items-center justify-between">
+        <h3 className="text-sm font-semibold text-gray-700 uppercase">Sign-Off</h3>
+        <PenLine size={16} className="text-gray-400" />
+      </div>
+
+      <div className="mt-4 space-y-3">
+        {/* Assessor sign-off status */}
+        <div className="flex items-center justify-between">
+          <span className="text-sm text-gray-600">Assessor</span>
+          {assessorSignoff ? (
+            <div className="flex items-center gap-1.5 text-sm text-green-700">
+              <CheckCircle size={14} />
+              <span>Signed by {assessorSignoff.user?.name || assessorSignoff.user?.email}</span>
+              <span className="text-xs text-gray-400 ml-1">
+                {new Date(assessorSignoff.signedAt).toLocaleDateString()}
+              </span>
+            </div>
+          ) : (
+            <span className="flex items-center gap-1.5 text-sm text-amber-600">
+              <Clock size={14} /> Pending
+            </span>
+          )}
+        </div>
+
+        {/* Org Admin sign-off status */}
+        <div className="flex items-center justify-between">
+          <span className="text-sm text-gray-600">Org Admin</span>
+          {orgAdminSignoff ? (
+            <div className="flex items-center gap-1.5 text-sm text-green-700">
+              <CheckCircle size={14} />
+              <span>Signed by {orgAdminSignoff.user?.name || orgAdminSignoff.user?.email}</span>
+              <span className="text-xs text-gray-400 ml-1">
+                {new Date(orgAdminSignoff.signedAt).toLocaleDateString()}
+              </span>
+            </div>
+          ) : (
+            <span className="flex items-center gap-1.5 text-sm text-amber-600">
+              <Clock size={14} /> Pending
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Sign-off action — only when audit is completed and user hasn't signed */}
+      {audit.status === 'completed' && canSign && !step && (
+        <div className="mt-4">
+          <Button variant="primary" size="sm" className="w-full" onClick={() => setStep('confirm')}>
+            <PenLine size={14} className="mr-1" /> Sign Off
+          </Button>
+        </div>
+      )}
+
+      {/* Confirmation modal */}
+      {step === 'confirm' && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+          <div className="mx-4 w-full max-w-md rounded-lg bg-white shadow-xl">
+            <div className="px-6 py-4">
+              <h3 className="text-lg font-semibold text-gray-900">Digital Sign-Off</h3>
+              <p className="mt-2 text-sm text-gray-600">
+                You are digitally signing off on this audit as <span className="font-medium">{isAssessor ? 'Assessor' : 'Org Admin'}</span>.
+                An OTP will be sent to verify your identity.
+              </p>
+              <div className="mt-3 rounded-lg bg-amber-50 px-3 py-2.5 text-sm text-amber-800">
+                <div className="flex items-start gap-2">
+                  <AlertTriangle size={16} className="mt-0.5 shrink-0" />
+                  <span>This action is binding and will be recorded with your identity and timestamp.</span>
+                </div>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 border-t border-gray-200 px-6 py-4">
+              <Button variant="secondary" onClick={() => setStep(null)} disabled={loading}>Cancel</Button>
+              <Button variant="primary" onClick={handleInitiate} disabled={loading}>
+                {loading ? 'Sending OTP...' : 'Proceed'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* OTP verification modal */}
+      {step === 'otp' && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+          <div className="mx-4 w-full max-w-md rounded-lg bg-white shadow-xl">
+            <div className="px-6 py-4">
+              <h3 className="text-lg font-semibold text-gray-900">Verify OTP</h3>
+              <p className="mt-2 text-sm text-gray-600">
+                Enter the 6-digit code sent to your email to complete the sign-off.
+              </p>
+              <div className="mt-4">
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  value={otpValue}
+                  onChange={(e) => setOtpValue(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  className="w-full rounded-lg border border-gray-300 px-4 py-3 text-center text-2xl font-mono tracking-[0.5em] focus:border-primary-500 focus:ring-1 focus:ring-primary-500"
+                  placeholder="000000"
+                  autoFocus
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 border-t border-gray-200 px-6 py-4">
+              <Button variant="secondary" onClick={() => { setStep(null); setOtpValue(''); }} disabled={loading}>Cancel</Button>
+              <Button variant="primary" onClick={handleVerify} disabled={loading || otpValue.length !== 6}>
+                {loading ? 'Verifying...' : 'Verify & Sign Off'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
