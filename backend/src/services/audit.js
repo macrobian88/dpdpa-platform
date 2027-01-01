@@ -3,6 +3,7 @@ import Audit from '../models/Audit.js';
 import AuditAssignee from '../models/AuditAssignee.js';
 import AuditResponse from '../models/AuditResponse.js';
 import AuditEvent from '../models/AuditEvent.js';
+import AuditSectionDelegate from '../models/AuditSectionDelegate.js';
 import Framework from '../models/Framework.js';
 import FrameworkSection from '../models/FrameworkSection.js';
 import FrameworkControl from '../models/FrameworkControl.js';
@@ -147,8 +148,11 @@ export async function listAudits({ user, query }) {
 /**
  * @param {string} auditId
  * @param {string} tenantId
+ * @param {object} [opts]
+ * @param {object} [opts.user] - requesting user (for delegation filtering)
+ * @param {string} [opts.userOrgRole] - user's role for this audit's org
  */
-export async function getAuditDetail(auditId, tenantId) {
+export async function getAuditDetail(auditId, tenantId, { user, userOrgRole } = {}) {
   return withTenantTransaction(tenantId, async (transaction) => {
     const audit = await Audit.findByPk(auditId, {
       include: [
@@ -157,8 +161,11 @@ export async function getAuditDetail(auditId, tenantId) {
         { model: AuditAssignee, as: 'assignees', include: [{ model: User, as: 'user', attributes: ['id', 'name', 'email'] }] },
         { model: User, as: 'creator', attributes: ['id', 'name', 'email'] },
         {
-          model: AuditResponse, as: 'responses', attributes: ['id', 'controlId', 'status', 'reviewStatus'],
-          include: [{ model: FrameworkControl, as: 'control', attributes: ['id', 'sectionId', 'controlRef', 'title'] }],
+          model: AuditResponse, as: 'responses', attributes: ['id', 'controlId', 'status', 'reviewStatus', 'isLocked', 'lockedAt', 'reviewedBy'],
+          include: [
+            { model: FrameworkControl, as: 'control', attributes: ['id', 'sectionId', 'controlRef', 'title'] },
+            { model: User, as: 'reviewer', attributes: ['id', 'name', 'email'] },
+          ],
         },
       ],
       transaction,
@@ -166,7 +173,19 @@ export async function getAuditDetail(auditId, tenantId) {
 
     if (!audit) return null;
 
-    const responses = audit.responses || [];
+    let responses = audit.responses || [];
+
+    // org_executive_rw: filter to only delegated sections
+    if (userOrgRole === 'org_executive_rw' && user && !user.isPlatformAdmin) {
+      const delegations = await AuditSectionDelegate.findAll({
+        where: { auditId, userId: user.id },
+        attributes: ['sectionId'],
+        transaction,
+      });
+      const delegatedSectionIds = new Set(delegations.map((d) => d.sectionId));
+      responses = responses.filter((r) => delegatedSectionIds.has(r.control?.sectionId));
+    }
+
     const total = responses.length;
     const byStatus = {};
     const bySection = {};
@@ -181,8 +200,11 @@ export async function getAuditDetail(auditId, tenantId) {
       }
     }
 
+    const auditJson = audit.toJSON();
+    auditJson.responses = responses.map((r) => (typeof r.toJSON === 'function' ? r.toJSON() : r));
+
     return {
-      ...audit.toJSON(),
+      ...auditJson,
       progress: { total, byStatus, bySection },
     };
   });

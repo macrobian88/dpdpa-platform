@@ -52,7 +52,10 @@ export async function listAuditsHandler(req, res, next) {
  */
 export async function getAuditHandler(req, res, next) {
   try {
-    const audit = await auditService.getAuditDetail(req.params.id, req.tenantId);
+    const audit = await auditService.getAuditDetail(req.params.id, req.tenantId, {
+      user: req.user,
+      userOrgRole: req.userOrgRole,
+    });
     if (!audit) return res.status(404).json({ error: 'Audit not found', correlationId: req.correlationId });
     res.json({ data: audit });
   } catch (err) {
