@@ -18,44 +18,43 @@ import healthRoutes from './routes/health.js';
 const app = express();
 
 // ---------------------------------------------------------------------------
-// Global middleware chain (order matters)
+// Global middleware chain (order per spec)
 // ---------------------------------------------------------------------------
 
-// 1. Correlation ID — first, so every log and response carries it
+// 1. Cookie parsing — first, so CSRF and auth can read cookies
+app.use(cookieParser());
+
+// 2. Correlation ID — so every log and response carries it
 app.use(correlationId);
 
-// 2. Security headers
+// 3. Security headers
 app.use(helmet());
 
-// 3. CORS
+// 4. CORS — credentials: true for httpOnly cookies
 app.use(
   cors({
     origin: env.FRONTEND_URL,
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Token', 'X-Correlation-ID'],
+    allowedHeaders: ['Content-Type', 'X-CSRF-Token', 'X-Correlation-ID'],
   })
 );
 
-// 4. Rate limiting
-app.use(globalLimiter);
-
-// 5. Request logging
-app.use(
-  morgan('combined', {
-    stream: { write: (message) => logger.http(message.trim()) },
-  })
-);
-
-// 6. Body parsing
+// 5. Body parsing
 app.use(express.json({ limit: '10mb' }));
-app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
-// 7. Cookie parsing (needed for CSRF double-submit)
-app.use(cookieParser());
+// 6. Request logging (winston stream)
+const winstonStream = { write: (message) => logger.http(message.trim()) };
+app.use(morgan('combined', { stream: winstonStream }));
+
+// 7. Global rate limiter
+app.use(globalLimiter);
 
 // ---------------------------------------------------------------------------
 // Routes
+// Per-route middleware applied in route files in this order:
+//   auth → resolveOrg → authorize → resolveTenant → csrfProtect →
+//   resolveAudit → validate → lockCheck
 // ---------------------------------------------------------------------------
 
 app.use('/api/health', healthRoutes);
