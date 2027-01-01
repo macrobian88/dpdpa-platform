@@ -20,6 +20,7 @@ import meRoutes from './routes/me.js';
 import organizationsRoutes from './routes/organizations.js';
 import orgExportRoutes from './routes/orgExport.js';
 import frameworkRoutes, { controlRouter, controlMoveRouter, questionRouter } from './routes/frameworks.js';
+import auditRoutes, { orgAuditRouter } from './routes/audits.js';
 
 const app = express();
 
@@ -73,6 +74,8 @@ app.use('/api/frameworks', frameworkRoutes);
 app.use('/api/sections/:sectionId/controls', controlRouter);
 app.use('/api/controls/:controlId', controlMoveRouter);
 app.use('/api/controls/:controlId/questions', questionRouter);
+app.use('/api/audits', auditRoutes);
+app.use('/api/orgs/:orgId/audits', orgAuditRouter);
 
 // ---------------------------------------------------------------------------
 // 404 catch-all

@@ -1,0 +1,311 @@
+import { withTenantTransaction } from './tenantContext.js';
+import Audit from '../models/Audit.js';
+import AuditAssignee from '../models/AuditAssignee.js';
+import AuditResponse from '../models/AuditResponse.js';
+import AuditEvent from '../models/AuditEvent.js';
+import Framework from '../models/Framework.js';
+import FrameworkSection from '../models/FrameworkSection.js';
+import FrameworkControl from '../models/FrameworkControl.js';
+import Organization from '../models/Organization.js';
+import User from '../models/User.js';
+import { PAGINATION } from '../config/constants.js';
+
+const VALID_TRANSITIONS = {
+  draft: ['in_progress'],
+  in_progress: ['under_review', 'paused', 'draft'],
+  paused: ['in_progress'],
+  under_review: ['completed', 'in_progress'],
+  completed: ['closed', 'under_review'],
+  closed: [],
+};
+
+/**
+ * @param {object} params
+ * @param {string} params.tenantId
+ * @param {string} params.organizationId
+ * @param {string} params.frameworkId
+ * @param {string} params.title
+ * @param {string} [params.description]
+ * @param {string} [params.auditPeriodStart]
+ * @param {string} [params.auditPeriodEnd]
+ * @param {string} params.userId
+ */
+export async function createAudit({ tenantId, organizationId, frameworkId, title, description, auditPeriodStart, auditPeriodEnd, userId }) {
+  return withTenantTransaction(tenantId, async (transaction) => {
+    const org = await Organization.findByPk(organizationId, { transaction });
+    if (!org || org.status !== 'active') {
+      throw Object.assign(new Error('Organization must be active to create an audit'), { statusCode: 409 });
+    }
+
+    const framework = await Framework.findByPk(frameworkId, {
+      include: [{
+        model: FrameworkSection,
+        as: 'sections',
+        include: [{ model: FrameworkControl, as: 'controls' }],
+      }],
+      transaction,
+    });
+
+    if (!framework) {
+      throw Object.assign(new Error('Framework not found'), { statusCode: 404 });
+    }
+
+    const includesSdf = !!org.isSdf;
+
+    const audit = await Audit.create({
+      tenantId,
+      organizationId,
+      frameworkId,
+      title,
+      description,
+      auditPeriodStart,
+      auditPeriodEnd,
+      includesSdf,
+      status: 'draft',
+      createdBy: userId,
+    }, { transaction });
+
+    const responses = [];
+    for (const section of framework.sections || []) {
+      for (const control of section.controls || []) {
+        if (control.isSdfOnly && !includesSdf) continue;
+        responses.push({
+          tenantId,
+          auditId: audit.id,
+          controlId: control.id,
+          status: 'not_started',
+        });
+      }
+    }
+
+    if (responses.length) {
+      await AuditResponse.bulkCreate(responses, { transaction });
+    }
+
+    await AuditEvent.create({
+      tenantId,
+      auditId: audit.id,
+      eventType: 'audit_created',
+      description: `Audit "${title}" created with ${responses.length} controls from framework "${framework.name}" v${framework.version}`,
+      metadata: { frameworkId, controlCount: responses.length, includesSdf },
+      createdBy: userId,
+    }, { transaction });
+
+    return { ...audit.toJSON(), controlCount: responses.length };
+  });
+}
+
+/**
+ * @param {object} params
+ * @param {object} params.user
+ * @param {object} params.query - { orgId, status, assessorId, page, limit }
+ */
+export async function listAudits({ user, query }) {
+  const page = parseInt(query.page, 10) || PAGINATION.DEFAULT_PAGE;
+  const limit = Math.min(parseInt(query.limit, 10) || PAGINATION.DEFAULT_LIMIT, PAGINATION.MAX_LIMIT);
+  const offset = (page - 1) * limit;
+
+  const where = {};
+  if (query.orgId) where.organizationId = query.orgId;
+  if (query.status) where.status = query.status;
+
+  if (!user.isPlatformAdmin) {
+    const orgIds = (user.memberships || []).map((m) => m.organizationId);
+    where.organizationId = where.organizationId
+      ? (orgIds.includes(where.organizationId) ? where.organizationId : '__none__')
+      : orgIds;
+  }
+
+  const include = [
+    { model: Organization, as: 'organization', attributes: ['id', 'name', 'status'] },
+    { model: Framework, as: 'framework', attributes: ['id', 'name', 'version'] },
+    { model: AuditAssignee, as: 'assignees', include: [{ model: User, as: 'user', attributes: ['id', 'name', 'email'] }] },
+  ];
+
+  if (query.assessorId) {
+    include[2].where = { userId: query.assessorId };
+    include[2].required = true;
+  }
+
+  const { count, rows } = await Audit.findAndCountAll({
+    where,
+    include,
+    order: [['createdAt', 'DESC']],
+    limit,
+    offset,
+    distinct: true,
+  });
+
+  return {
+    data: rows,
+    meta: { total: count, page, limit, totalPages: Math.ceil(count / limit) },
+  };
+}
+
+/**
+ * @param {string} auditId
+ * @param {string} tenantId
+ */
+export async function getAuditDetail(auditId, tenantId) {
+  return withTenantTransaction(tenantId, async (transaction) => {
+    const audit = await Audit.findByPk(auditId, {
+      include: [
+        { model: Organization, as: 'organization', attributes: ['id', 'name', 'status'] },
+        { model: Framework, as: 'framework', attributes: ['id', 'name', 'version', 'type'] },
+        { model: AuditAssignee, as: 'assignees', include: [{ model: User, as: 'user', attributes: ['id', 'name', 'email'] }] },
+        { model: User, as: 'creator', attributes: ['id', 'name', 'email'] },
+        {
+          model: AuditResponse, as: 'responses', attributes: ['id', 'controlId', 'status', 'reviewStatus'],
+          include: [{ model: FrameworkControl, as: 'control', attributes: ['id', 'sectionId', 'controlRef', 'title'] }],
+        },
+      ],
+      transaction,
+    });
+
+    if (!audit) return null;
+
+    const responses = audit.responses || [];
+    const total = responses.length;
+    const byStatus = {};
+    const bySection = {};
+
+    for (const r of responses) {
+      byStatus[r.status] = (byStatus[r.status] || 0) + 1;
+      const secId = r.control?.sectionId;
+      if (secId) {
+        if (!bySection[secId]) bySection[secId] = { total: 0, completed: 0 };
+        bySection[secId].total += 1;
+        if (!['not_started', 'in_progress'].includes(r.status)) bySection[secId].completed += 1;
+      }
+    }
+
+    return {
+      ...audit.toJSON(),
+      progress: { total, byStatus, bySection },
+    };
+  });
+}
+
+/**
+ * @param {string} auditId
+ * @param {string} tenantId
+ * @param {string} newStatus
+ * @param {string} userId
+ */
+export async function updateAuditStatus(auditId, tenantId, newStatus, userId) {
+  return withTenantTransaction(tenantId, async (transaction) => {
+    const audit = await Audit.findByPk(auditId, {
+      include: [{ model: AuditAssignee, as: 'assignees' }, { model: AuditResponse, as: 'responses' }],
+      transaction,
+      lock: true,
+    });
+
+    if (!audit) throw Object.assign(new Error('Audit not found'), { statusCode: 404 });
+
+    const allowed = VALID_TRANSITIONS[audit.status] || [];
+    if (!allowed.includes(newStatus)) {
+      throw Object.assign(
+        new Error(`Cannot transition from "${audit.status}" to "${newStatus}". Allowed: ${allowed.join(', ') || 'none'}`),
+        { statusCode: 409 },
+      );
+    }
+
+    // draft → in_progress: requires at least one assignee
+    if (audit.status === 'draft' && newStatus === 'in_progress') {
+      if (!audit.assignees?.length) {
+        throw Object.assign(new Error('At least one assessor must be assigned before starting'), { statusCode: 409 });
+      }
+    }
+
+    // in_progress → under_review: all responses must be beyond not_started
+    if (audit.status === 'in_progress' && newStatus === 'under_review') {
+      const notStarted = (audit.responses || []).some((r) => r.status === 'not_started');
+      if (notStarted) {
+        throw Object.assign(new Error('All controls must have a response before submitting for review'), { statusCode: 409 });
+      }
+    }
+
+    // under_review → completed: all responses must have review_status 'accepted'
+    if (audit.status === 'under_review' && newStatus === 'completed') {
+      const notAccepted = (audit.responses || []).some((r) => r.reviewStatus !== 'accepted');
+      if (notAccepted) {
+        throw Object.assign(new Error('All responses must be accepted before completing'), { statusCode: 409 });
+      }
+    }
+
+    const updates = { status: newStatus };
+    if (newStatus === 'paused') updates.previousStatus = audit.status;
+    if (audit.status === 'paused' && newStatus === 'in_progress' && audit.previousStatus) {
+      // resuming from pause — previousStatus was stored, now clear it
+      updates.previousStatus = null;
+    }
+
+    await audit.update(updates, { transaction });
+
+    await AuditEvent.create({
+      tenantId,
+      auditId: audit.id,
+      eventType: 'status_changed',
+      description: `Status changed from "${audit.status}" to "${newStatus}"`,
+      metadata: { from: audit.status, to: newStatus },
+      createdBy: userId,
+    }, { transaction });
+
+    return audit;
+  });
+}
+
+/**
+ * @param {string} auditId
+ * @param {string} tenantId
+ * @param {string} userId
+ * @param {string} role
+ * @param {string} actingUserId
+ */
+export async function addAssignee(auditId, tenantId, userId, role, actingUserId) {
+  return withTenantTransaction(tenantId, async (transaction) => {
+    const existing = await AuditAssignee.findOne({ where: { auditId, userId }, transaction });
+    if (existing) {
+      throw Object.assign(new Error('User is already assigned to this audit'), { statusCode: 409 });
+    }
+
+    const assignee = await AuditAssignee.create({ tenantId, auditId, userId, role }, { transaction });
+
+    await AuditEvent.create({
+      tenantId,
+      auditId,
+      eventType: 'assignee_added',
+      description: `User ${userId} assigned as ${role}`,
+      metadata: { userId, role },
+      createdBy: actingUserId,
+    }, { transaction });
+
+    return assignee;
+  });
+}
+
+/**
+ * @param {string} auditId
+ * @param {string} tenantId
+ * @param {string} userId
+ * @param {string} actingUserId
+ */
+export async function removeAssignee(auditId, tenantId, userId, actingUserId) {
+  return withTenantTransaction(tenantId, async (transaction) => {
+    const assignee = await AuditAssignee.findOne({ where: { auditId, userId }, transaction });
+    if (!assignee) {
+      throw Object.assign(new Error('Assignee not found'), { statusCode: 404 });
+    }
+
+    await assignee.destroy({ transaction });
+
+    await AuditEvent.create({
+      tenantId,
+      auditId,
+      eventType: 'assignee_removed',
+      description: `User ${userId} removed from audit`,
+      metadata: { userId },
+      createdBy: actingUserId,
+    }, { transaction });
+  });
+}

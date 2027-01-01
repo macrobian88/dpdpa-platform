@@ -12,6 +12,12 @@ import Framework from './Framework.js';
 import FrameworkSection from './FrameworkSection.js';
 import FrameworkControl from './FrameworkControl.js';
 import ControlQuestion from './ControlQuestion.js';
+import Audit from './Audit.js';
+import AuditAssignee from './AuditAssignee.js';
+import AuditResponse from './AuditResponse.js';
+import AuditResponseAnswer from './AuditResponseAnswer.js';
+import AuditEvidence from './AuditEvidence.js';
+import AuditEvent from './AuditEvent.js';
 
 const models = {
   User,
@@ -27,6 +33,12 @@ const models = {
   FrameworkSection,
   FrameworkControl,
   ControlQuestion,
+  Audit,
+  AuditAssignee,
+  AuditResponse,
+  AuditResponseAnswer,
+  AuditEvidence,
+  AuditEvent,
 };
 
 Object.values(models).forEach((model) => {
