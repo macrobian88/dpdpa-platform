@@ -1,9 +1,18 @@
-/** DPDPA frameworks and compliance mapping page. @returns {JSX.Element} */
+import { Routes, Route } from 'react-router-dom';
+import FrameworksListPage from './FrameworksListPage.jsx';
+import CreateFrameworkPage from './CreateFrameworkPage.jsx';
+import FrameworkBuilderPage from './FrameworkBuilderPage.jsx';
+
+/**
+ * Framework sub-router handling list, create, and builder routes.
+ * @returns {JSX.Element}
+ */
 export default function FrameworksPage() {
   return (
-    <div>
-      <h1 className="text-2xl font-bold text-gray-900">Frameworks</h1>
-      <p className="mt-1 text-sm text-gray-500">DPDPA compliance frameworks and controls</p>
-    </div>
+    <Routes>
+      <Route index element={<FrameworksListPage />} />
+      <Route path="new" element={<CreateFrameworkPage />} />
+      <Route path=":id" element={<FrameworkBuilderPage />} />
+    </Routes>
   );
 }
