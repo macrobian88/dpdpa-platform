@@ -21,6 +21,10 @@ import AuditEvent from './AuditEvent.js';
 import AuditSchedule from './AuditSchedule.js';
 import AuditSectionDelegate from './AuditSectionDelegate.js';
 import AuditSignoff from './AuditSignoff.js';
+import Query from './Query.js';
+import QueryMessage from './QueryMessage.js';
+import QueryAttachment from './QueryAttachment.js';
+import Notification from './Notification.js';
 
 const models = {
   User,
@@ -45,6 +49,10 @@ const models = {
   AuditSchedule,
   AuditSectionDelegate,
   AuditSignoff,
+  Query,
+  QueryMessage,
+  QueryAttachment,
+  Notification,
 };
 
 Object.values(models).forEach((model) => {

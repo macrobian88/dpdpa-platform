@@ -25,6 +25,7 @@ import auditScheduleRoutes, { orgScheduleRouter } from './routes/auditSchedules.
 import auditResponseRoutes from './routes/auditResponses.js';
 import auditDelegateRoutes from './routes/auditDelegates.js';
 import auditSignoffRoutes from './routes/auditSignoffs.js';
+import { auditQueryRouter, queryRouter } from './routes/auditQueries.js';
 
 const app = express();
 
@@ -85,6 +86,8 @@ app.use('/api/organizations/:orgId/audit-schedules', orgScheduleRouter);
 app.use('/api/audits', auditResponseRoutes);
 app.use('/api/audits', auditDelegateRoutes);
 app.use('/api/audits', auditSignoffRoutes);
+app.use('/api/audits', auditQueryRouter);
+app.use('/api/queries', queryRouter);
 
 // ---------------------------------------------------------------------------
 // 404 catch-all

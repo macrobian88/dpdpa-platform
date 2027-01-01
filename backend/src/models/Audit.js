@@ -28,6 +28,7 @@ Audit.associate = (models) => {
   Audit.hasMany(models.AuditResponse, { foreignKey: 'auditId', as: 'responses' });
   Audit.hasMany(models.AuditEvent, { foreignKey: 'auditId', as: 'events' });
   Audit.hasMany(models.AuditSignoff, { foreignKey: 'auditId', as: 'signoffs' });
+  Audit.hasMany(models.Query, { foreignKey: 'auditId', as: 'queries' });
 };
 
 export default Audit;
