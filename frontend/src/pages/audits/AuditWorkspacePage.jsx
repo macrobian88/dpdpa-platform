@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, Play, Pause, Send, CheckCircle, Lock, Unlock,
@@ -11,6 +11,7 @@ import { getAudit, updateAuditStatus, addAssignee, removeAssignee, unlockRespons
 import { listOrgUsers } from '../../api/orgUsers.js';
 import { listQueries, createQuery } from '../../api/queries.js';
 import { getMergedTemplates } from '../../api/queryTemplates.js';
+import { generateReport, getReportStatus } from '../../api/auditReport.js';
 import { useAuth } from '../../hooks/useAuth.js';
 import { getRoleForOrg } from '../../utils/permissions.js';
 import Button from '../../components/Button.jsx';
@@ -310,6 +311,137 @@ export default function AuditWorkspacePage() {
   );
 }
 
+function ExportReportDropdown({ auditId, orgName, auditTitle }) {
+  const [open, setOpen] = useState(false);
+  const [generating, setGenerating] = useState(false);
+  const [reportType, setReportType] = useState(null);
+  const [error, setError] = useState(null);
+  const dropdownRef = useRef(null);
+
+  useEffect(() => {
+    const handleClick = (e) => { if (dropdownRef.current && !dropdownRef.current.contains(e.target)) setOpen(false); };
+    document.addEventListener('mousedown', handleClick);
+    return () => document.removeEventListener('mousedown', handleClick);
+  }, []);
+
+  const buildFileName = (type) => {
+    const safeName = (orgName || 'Org').replace(/[^a-zA-Z0-9]/g, '_');
+    const safeTitle = (auditTitle || 'Audit').replace(/[^a-zA-Z0-9]/g, '_');
+    const date = new Date().toISOString().slice(0, 10);
+    return `${safeName}_DPDPA_Audit_${safeTitle}_${date}.pdf`;
+  };
+
+  const handleExport = async (type) => {
+    setOpen(false);
+    setReportType(type);
+    setGenerating(true);
+    setError(null);
+
+    try {
+      const initRes = await generateReport(auditId, type);
+      const initData = initRes.data.data;
+
+      if (initData.status === 'completed' && initData.downloadUrl) {
+        triggerDownload(initData.downloadUrl, buildFileName(type));
+        setGenerating(false);
+        toast.success('Report downloaded');
+        return;
+      }
+
+      let attempts = 0;
+      const maxAttempts = 60;
+      const poll = setInterval(async () => {
+        attempts++;
+        try {
+          const statusRes = await getReportStatus(auditId, type);
+          const status = statusRes.data.data;
+
+          if (status.status === 'completed' && status.downloadUrl) {
+            clearInterval(poll);
+            triggerDownload(status.downloadUrl, buildFileName(type));
+            setGenerating(false);
+            toast.success('Report downloaded');
+          } else if (status.status === 'failed') {
+            clearInterval(poll);
+            setError(status.error || 'Report generation failed');
+          } else if (attempts >= maxAttempts) {
+            clearInterval(poll);
+            setError('Report generation timed out. Please try again.');
+          }
+        } catch {
+          clearInterval(poll);
+          setError('Failed to check report status');
+        }
+      }, 3000);
+    } catch (err) {
+      setError(err.response?.data?.error || 'Failed to start report generation');
+    }
+  };
+
+  const handleRetry = () => {
+    if (reportType) handleExport(reportType);
+  };
+
+  return (
+    <>
+      <div className="relative" ref={dropdownRef}>
+        <Button variant="secondary" size="sm" onClick={() => setOpen(!open)}>
+          <Download size={14} className="mr-1" /> Export Report <ChevronDown size={14} className="ml-1" />
+        </Button>
+        {open && (
+          <div className="absolute right-0 top-full z-30 mt-1 w-56 rounded-lg border border-gray-200 bg-white py-1 shadow-lg">
+            <button onClick={() => handleExport('full')} className="flex w-full items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
+              <FileText size={14} /> Full Report (PDF)
+            </button>
+            <button onClick={() => handleExport('executive')} className="flex w-full items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
+              <BarChart3 size={14} /> Executive Summary (PDF)
+            </button>
+          </div>
+        )}
+      </div>
+
+      {generating && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+          <div className="w-96 rounded-lg bg-white p-6 shadow-xl">
+            {error ? (
+              <>
+                <div className="flex items-center gap-2 text-red-600">
+                  <AlertTriangle size={20} />
+                  <h3 className="font-semibold">Report Generation Failed</h3>
+                </div>
+                <p className="mt-2 text-sm text-gray-600">{error}</p>
+                <div className="mt-4 flex justify-end gap-2">
+                  <Button variant="secondary" size="sm" onClick={() => { setGenerating(false); setError(null); }}>Cancel</Button>
+                  <Button variant="primary" size="sm" onClick={handleRetry}>Retry</Button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="flex items-center gap-3">
+                  <div className="h-8 w-8 animate-spin rounded-full border-2 border-gray-200 border-t-primary-500" />
+                  <div>
+                    <h3 className="font-semibold text-gray-900">Generating Report</h3>
+                    <p className="text-sm text-gray-500">This may take a moment...</p>
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+function triggerDownload(url, filename) {
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+}
+
 function OverviewTab({ audit, progress, pct, totalControls, completedControls, sections, assignees, onRemoveAssignee, user, userOrgRole, signoffs, onRefreshSignoffs, onRefresh }) {
   const byStatus = progress.byStatus || {};
   const isPlatformAdmin = user?.isPlatformAdmin;
@@ -332,7 +464,10 @@ function OverviewTab({ audit, progress, pct, totalControls, completedControls, s
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
       {/* Progress */}
       <div className="rounded-lg border border-gray-200 bg-white p-6 lg:col-span-2">
-        <h3 className="text-sm font-semibold text-gray-700 uppercase">Progress</h3>
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-semibold text-gray-700 uppercase">Progress</h3>
+          <ExportReportDropdown auditId={audit.id} orgName={audit.organization?.name} auditTitle={audit.title} />
+        </div>
         <div className="mt-4 flex items-center gap-8">
           <div className="relative h-32 w-32">
             <svg viewBox="0 0 36 36" className="h-full w-full -rotate-90">
