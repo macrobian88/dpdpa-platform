@@ -8,6 +8,7 @@ import {
   createOrgSchema,
   updateOrgSchema,
   toggleSdfSchema,
+  suspendOrgSchema,
   listOrgsQuerySchema,
 } from '../validators/organizations.js';
 import {
@@ -25,6 +26,10 @@ import {
   createSubOrgHandler,
   listSubOrgsHandler,
 } from '../controllers/subOrgs.js';
+import {
+  suspendOrgHandler,
+  reactivateOrgHandler,
+} from '../controllers/orgLifecycle.js';
 
 const router = Router();
 
@@ -69,6 +74,24 @@ router.patch(
   csrfProtect,
   validate(toggleSdfSchema),
   toggleSdfHandler,
+);
+
+// Lifecycle routes (platform_admin only)
+router.patch(
+  '/:id/suspend',
+  auth,
+  authorize('platform_admin'),
+  csrfProtect,
+  validate(suspendOrgSchema),
+  suspendOrgHandler,
+);
+
+router.patch(
+  '/:id/reactivate',
+  auth,
+  authorize('platform_admin'),
+  csrfProtect,
+  reactivateOrgHandler,
 );
 
 // Sub-org routes

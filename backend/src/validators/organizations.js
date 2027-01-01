@@ -53,6 +53,14 @@ export const toggleSdfSchema = Joi.object({
 });
 
 /**
+ * PATCH /api/organizations/:id/suspend
+ * @type {Joi.ObjectSchema}
+ */
+export const suspendOrgSchema = Joi.object({
+  reason: Joi.string().max(1000).required(),
+});
+
+/**
  * GET /api/organizations query params
  * @type {Joi.ObjectSchema}
  */
