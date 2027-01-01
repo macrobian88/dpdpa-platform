@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import multer from 'multer';
 import { auth } from '../middleware/auth.js';
 import { authorize } from '../middleware/authorize.js';
 import { csrfProtect } from '../middleware/csrf.js';
@@ -25,6 +26,14 @@ import {
   publishFrameworkHandler,
   archiveFrameworkHandler,
 } from '../controllers/frameworks.js';
+import {
+  exportFrameworkHandler,
+  exportTemplateHandler,
+  importFrameworkHandler,
+  confirmImportHandler,
+} from '../controllers/frameworkExport.js';
+
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 }, fileFilter: (req, file, cb) => cb(null, file.mimetype === 'text/csv' || file.originalname.endsWith('.csv')) });
 import {
   createSectionHandler,
   listSectionsHandler,
@@ -92,6 +101,25 @@ router.patch(
   '/:id/archive',
   auth, authorize('platform_admin'), csrfProtect,
   archiveFrameworkHandler,
+);
+
+// ─── Export / Import ────────────────────────────────────────────────────────
+
+router.get('/:id/export', auth, exportFrameworkHandler);
+
+router.get('/:id/export-template', auth, exportTemplateHandler);
+
+router.post(
+  '/:id/import',
+  auth, authorize('platform_admin'), csrfProtect,
+  upload.single('file'),
+  importFrameworkHandler,
+);
+
+router.post(
+  '/:id/import/confirm',
+  auth, authorize('platform_admin'), csrfProtect,
+  confirmImportHandler,
 );
 
 // ─── Sections ────────────────────────────────────────────────────────────────
