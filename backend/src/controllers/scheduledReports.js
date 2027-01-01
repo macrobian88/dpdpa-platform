@@ -1,3 +1,4 @@
+import { Queue } from 'bullmq';
 import {
   listScheduledReports,
   getScheduledReport,
@@ -5,6 +6,8 @@ import {
   updateScheduledReport,
   deleteScheduledReport,
 } from '../services/scheduledReports.js';
+import redis from '../config/redis.js';
+import { QUEUES } from '../config/constants.js';
 import logger from '../utils/logger.js';
 
 /**
@@ -87,5 +90,25 @@ export async function deleteHandler(req, res) {
   } catch (error) {
     logger.error('Failed to delete scheduled report:', error.message);
     res.status(500).json({ error: 'Failed to delete scheduled report', correlationId: req.correlationId });
+  }
+}
+
+/**
+ * POST /api/scheduled-reports/:id/run
+ * @param {import('express').Request} req
+ * @param {import('express').Response} res
+ */
+export async function runNowHandler(req, res) {
+  try {
+    const report = await getScheduledReport(req.params.id);
+    if (!report) return res.status(404).json({ error: 'Scheduled report not found', correlationId: req.correlationId });
+
+    const queue = new Queue(QUEUES.SCHEDULED_REPORT, { connection: redis });
+    const job = await queue.add('run-now', { reportId: report.id, triggeredBy: req.user.id }, { priority: 1 });
+
+    res.json({ data: { jobId: job.id, message: 'Report generation triggered' } });
+  } catch (error) {
+    logger.error('Failed to trigger scheduled report:', error.message);
+    res.status(500).json({ error: 'Failed to trigger report', correlationId: req.correlationId });
   }
 }

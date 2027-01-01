@@ -24,6 +24,7 @@ import ActivityLogsPage from '../pages/activity-logs/ActivityLogsPage.jsx';
 import QueryTemplatesPage from '../pages/settings/QueryTemplatesPage.jsx';
 import NotificationPreferencesPage from '../pages/settings/NotificationPreferencesPage.jsx';
 import CompareReportsPage from '../pages/reports/CompareReportsPage.jsx';
+import ScheduledReportsPage from '../pages/settings/ScheduledReportsPage.jsx';
 
 /**
  * Application route definitions with per-org role-based guards.
@@ -164,6 +165,16 @@ export default function AppRoutes() {
           element={
             <ProtectedRoute resource="settings" action="manage">
               <QueryTemplatesPage />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Platform admin: scheduled reports */}
+        <Route
+          path="settings/scheduled-reports"
+          element={
+            <ProtectedRoute resource="settings" action="manage">
+              <ScheduledReportsPage />
             </ProtectedRoute>
           }
         />

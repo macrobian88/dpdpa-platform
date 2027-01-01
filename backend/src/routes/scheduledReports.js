@@ -10,6 +10,7 @@ import {
   createHandler,
   updateHandler,
   deleteHandler,
+  runNowHandler,
 } from '../controllers/scheduledReports.js';
 
 const router = Router();
@@ -19,5 +20,6 @@ router.get('/:id', auth, authorize('platform_admin'), getHandler);
 router.post('/', auth, csrfProtect, authorize('platform_admin'), validate(createScheduledReportSchema), createHandler);
 router.put('/:id', auth, csrfProtect, authorize('platform_admin'), validate(updateScheduledReportSchema), updateHandler);
 router.delete('/:id', auth, csrfProtect, authorize('platform_admin'), deleteHandler);
+router.post('/:id/run', auth, csrfProtect, authorize('platform_admin'), runNowHandler);
 
 export default router;
