@@ -22,6 +22,7 @@ import SettingsPage from '../pages/settings/SettingsPage.jsx';
 import ProfilePage from '../pages/settings/ProfilePage.jsx';
 import ActivityLogsPage from '../pages/activity-logs/ActivityLogsPage.jsx';
 import QueryTemplatesPage from '../pages/settings/QueryTemplatesPage.jsx';
+import NotificationPreferencesPage from '../pages/settings/NotificationPreferencesPage.jsx';
 
 /**
  * Application route definitions with per-org role-based guards.
@@ -165,6 +166,9 @@ export default function AppRoutes() {
             </ProtectedRoute>
           }
         />
+
+        {/* Notification preferences (any authenticated user) */}
+        <Route path="settings/notifications" element={<NotificationPreferencesPage />} />
 
         {/* User profile & sessions (any authenticated user) */}
         <Route path="settings/profile" element={<ProfilePage />} />
