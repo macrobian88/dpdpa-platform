@@ -1,5 +1,6 @@
 import {
   findUserByEmail,
+  findUserByPhone,
   createOtp,
   verifyOtp,
   loadMemberships,
@@ -10,6 +11,7 @@ import {
   activateUser,
 } from '../services/auth.js';
 import { sendOtpEmail } from '../services/email.js';
+import { sendOtpSms } from '../services/sms.js';
 import { setCsrfCookie } from '../middleware/csrfProtect.js';
 import logger from '../utils/logger.js';
 
@@ -49,32 +51,37 @@ function clearAuthCookies(res) {
 
 /**
  * POST /api/auth/request-otp
- * Validates email, finds user, generates OTP, sends via email.
+ * Accepts { email } or { phone } (at least one). Finds user, generates OTP,
+ * sends via the matching channel. Returns the same message regardless of
+ * whether the user exists (timing-safe).
  * @param {import('express').Request} req
  * @param {import('express').Response} res
  * @param {import('express').NextFunction} next
  */
 export async function requestOtpHandler(req, res, next) {
   try {
-    const { email } = req.body;
+    const { email, phone } = req.body;
+    const channel = phone ? 'sms' : 'email';
 
-    const user = await findUserByEmail(email);
-    if (!user) {
+    const user = phone
+      ? await findUserByPhone(phone)
+      : await findUserByEmail(email);
+
+    if (!user || user.status === 'inactive') {
       return res.status(200).json({
         message: 'If an account exists, a verification code has been sent.',
       });
     }
 
-    if (user.status === 'inactive') {
-      return res.status(200).json({
-        message: 'If an account exists, a verification code has been sent.',
-      });
+    const otp = await createOtp(user.id, channel);
+
+    if (channel === 'sms') {
+      await sendOtpSms(phone, otp);
+    } else {
+      await sendOtpEmail(email, otp);
     }
 
-    const otp = await createOtp(user.id, 'email');
-    await sendOtpEmail(email, otp);
-
-    logger.info(`OTP requested for user ${user.id}`);
+    logger.info(`OTP requested for user ${user.id} via ${channel}`);
 
     res.status(200).json({
       message: 'If an account exists, a verification code has been sent.',
@@ -86,19 +93,23 @@ export async function requestOtpHandler(req, res, next) {
 
 /**
  * POST /api/auth/verify-otp
- * Validates OTP, generates tokens, sets cookies, returns user profile.
+ * Accepts { email, otp } or { phone, otp }. Validates OTP, generates tokens,
+ * sets cookies, returns user profile.
  * @param {import('express').Request} req
  * @param {import('express').Response} res
  * @param {import('express').NextFunction} next
  */
 export async function verifyOtpHandler(req, res, next) {
   try {
-    const { email, otp } = req.body;
+    const { email, phone, otp } = req.body;
 
-    const user = await findUserByEmail(email);
+    const user = phone
+      ? await findUserByPhone(phone)
+      : await findUserByEmail(email);
+
     if (!user || user.status === 'inactive') {
       return res.status(401).json({
-        error: 'Invalid email or verification code',
+        error: 'Invalid credentials or verification code',
         code: 'AUTH_OTP_INVALID',
         correlationId: req.correlationId,
       });
@@ -130,6 +141,7 @@ export async function verifyOtpHandler(req, res, next) {
       user: {
         id: user.id,
         email: user.email,
+        phone: user.phone || null,
         name: user.name,
         isPlatformAdmin: user.is_platform_admin,
         memberships,

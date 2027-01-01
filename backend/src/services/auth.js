@@ -14,12 +14,25 @@ const BCRYPT_ROUNDS = 10;
 /**
  * Finds a user by email (platform-level query, no RLS).
  * @param {string} email
- * @returns {Promise<{id: string, email: string, name: string, status: string, is_platform_admin: boolean}|null>}
+ * @returns {Promise<{id: string, email: string, phone: string|null, name: string, status: string, is_platform_admin: boolean}|null>}
  */
 export async function findUserByEmail(email) {
   const [user] = await sequelize.query(
-    `SELECT id, email, name, status, is_platform_admin FROM users WHERE email = :email`,
+    `SELECT id, email, phone, name, status, is_platform_admin FROM users WHERE email = :email`,
     { replacements: { email: email.toLowerCase() }, type: QueryTypes.SELECT }
+  );
+  return user || null;
+}
+
+/**
+ * Finds a user by phone number (platform-level query, no RLS).
+ * @param {string} phone
+ * @returns {Promise<{id: string, email: string, phone: string|null, name: string, status: string, is_platform_admin: boolean}|null>}
+ */
+export async function findUserByPhone(phone) {
+  const [user] = await sequelize.query(
+    `SELECT id, email, phone, name, status, is_platform_admin FROM users WHERE phone = :phone`,
+    { replacements: { phone }, type: QueryTypes.SELECT }
   );
   return user || null;
 }
