@@ -1,4 +1,4 @@
-import { createContext, useState, useEffect, useCallback } from 'react';
+import { createContext, useState, useEffect, useCallback, useRef } from 'react';
 import toast from 'react-hot-toast';
 import * as authApi from '../api/auth.js';
 
@@ -6,6 +6,7 @@ import * as authApi from '../api/auth.js';
 export const AuthContext = createContext(null);
 
 const USER_STORAGE_KEY = 'dpdpa_user';
+const HEARTBEAT_INTERVAL_MS = 5 * 60 * 1000;
 
 /**
  * Reads persisted user from sessionStorage (survives page refresh).
@@ -22,11 +23,7 @@ function loadPersistedUser() {
 
 /**
  * Provides authentication state and actions to the component tree.
- * User profile is stored in state (from verify-otp response), NOT from tokens.
- * Tokens live in httpOnly cookies — frontend never reads them.
- *
- * Listens for interceptor events: auth:expired, auth:forbidden, org:suspended,
- * app:rate-limited, app:server-error.
+ * Includes session heartbeat (every 5 min) and tab-focus revalidation.
  *
  * @param {{ children: React.ReactNode }} props
  */
@@ -34,6 +31,7 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(loadPersistedUser);
   const [loading, setLoading] = useState(false);
   const [suspended, setSuspended] = useState(false);
+  const heartbeatTimer = useRef(null);
 
   const persistUser = useCallback((userData) => {
     setUser(userData);
@@ -43,6 +41,44 @@ export function AuthProvider({ children }) {
       sessionStorage.removeItem(USER_STORAGE_KEY);
     }
   }, []);
+
+  const clearSession = useCallback((message) => {
+    persistUser(null);
+    setSuspended(false);
+    if (message) toast.error(message);
+  }, [persistUser]);
+
+  const sendHeartbeat = useCallback(async () => {
+    if (!sessionStorage.getItem(USER_STORAGE_KEY)) return;
+    try {
+      await authApi.heartbeat();
+    } catch (err) {
+      if (err.response?.status === 401) {
+        clearSession('Session expired due to inactivity');
+      }
+    }
+  }, [clearSession]);
+
+  useEffect(() => {
+    if (!user) {
+      if (heartbeatTimer.current) clearInterval(heartbeatTimer.current);
+      return;
+    }
+
+    heartbeatTimer.current = setInterval(sendHeartbeat, HEARTBEAT_INTERVAL_MS);
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        sendHeartbeat();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      clearInterval(heartbeatTimer.current);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [user, sendHeartbeat]);
 
   const login = useCallback(async (email, otp) => {
     const { data } = await authApi.verifyOtp(email, otp);
@@ -63,9 +99,7 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     const handleExpired = (e) => {
-      persistUser(null);
-      const message = e.detail?.message || 'Session expired — please log in again';
-      toast.error(message);
+      clearSession(e.detail?.message || 'Session expired — please log in again');
     };
 
     const handleForbidden = (e) => {
@@ -102,7 +136,7 @@ export function AuthProvider({ children }) {
       window.removeEventListener('app:rate-limited', handleRateLimited);
       window.removeEventListener('app:server-error', handleServerError);
     };
-  }, [persistUser]);
+  }, [clearSession]);
 
   return (
     <AuthContext.Provider

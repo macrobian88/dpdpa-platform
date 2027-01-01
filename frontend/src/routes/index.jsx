@@ -12,6 +12,7 @@ import QueriesPage from '../pages/queries/QueriesPage.jsx';
 import ReportsPage from '../pages/reports/ReportsPage.jsx';
 import UsersPage from '../pages/users/UsersPage.jsx';
 import SettingsPage from '../pages/settings/SettingsPage.jsx';
+import ProfilePage from '../pages/settings/ProfilePage.jsx';
 import ActivityLogsPage from '../pages/activity-logs/ActivityLogsPage.jsx';
 
 /**
@@ -104,6 +105,9 @@ export default function AppRoutes() {
             </ProtectedRoute>
           }
         />
+
+        {/* User profile & sessions (any authenticated user) */}
+        <Route path="settings/profile" element={<ProfilePage />} />
 
         {/* Legacy non-org-scoped fallbacks */}
         <Route

@@ -5,7 +5,6 @@ import { OrgProvider } from './context/OrgContext.jsx';
 import { NotificationProvider } from './context/NotificationContext.jsx';
 import { BrandingProvider } from './context/BrandingContext.jsx';
 import AppRoutes from './routes/index.jsx';
-import SessionHeartbeat from './components/SessionHeartbeat.jsx';
 
 /**
  * Root application component.
@@ -19,7 +18,6 @@ export default function App() {
         <OrgProvider>
           <BrandingProvider>
             <NotificationProvider>
-              <SessionHeartbeat />
               <AppRoutes />
               <Toaster position="top-right" toastOptions={{ duration: 4000 }} />
             </NotificationProvider>

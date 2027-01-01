@@ -3,6 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth.js';
 import { requestOtp } from '../../api/auth.js';
 import Button from '../../components/Button.jsx';
+import SessionLimitModal from '../../components/SessionLimitModal.jsx';
 import toast from 'react-hot-toast';
 
 const RESEND_COOLDOWN = 60;
@@ -24,7 +25,9 @@ export default function LoginPage() {
   const [otp, setOtp] = useState('');
   const [loading, setLoading] = useState(false);
   const [countdown, setCountdown] = useState(0);
+  const [sessionLimitSessions, setSessionLimitSessions] = useState(null);
   const otpInputRef = useRef(null);
+  const pendingOtp = useRef(null);
 
   const from = location.state?.from?.pathname || '/dashboard';
 
@@ -75,22 +78,35 @@ export default function LoginPage() {
   }, [email, countdown]);
 
   const handleVerifyOtp = useCallback(async (e) => {
-    e.preventDefault();
-    if (otp.length !== 6) return;
+    e?.preventDefault();
+    const currentOtp = otp || pendingOtp.current;
+    if (!currentOtp || currentOtp.length !== 6) return;
 
     setLoading(true);
     try {
-      await login(email.trim().toLowerCase(), otp);
+      await login(email.trim().toLowerCase(), currentOtp);
+      pendingOtp.current = null;
       navigate(from, { replace: true });
     } catch (err) {
-      const msg = err.response?.data?.error || 'Verification failed';
-      toast.error(msg);
-      setOtp('');
-      otpInputRef.current?.focus();
+      if (err.response?.status === 409 && err.response?.data?.code === 'AUTH_SESSION_LIMIT') {
+        pendingOtp.current = currentOtp;
+        setSessionLimitSessions(err.response.data.activeSessions || []);
+      } else {
+        const msg = err.response?.data?.error || 'Verification failed';
+        toast.error(msg);
+        setOtp('');
+        pendingOtp.current = null;
+        otpInputRef.current?.focus();
+      }
     } finally {
       setLoading(false);
     }
   }, [email, otp, login, navigate, from]);
+
+  const handleSessionLimitRetry = useCallback(() => {
+    setSessionLimitSessions(null);
+    handleVerifyOtp();
+  }, [handleVerifyOtp]);
 
   const handleOtpChange = useCallback((e) => {
     const value = e.target.value.replace(/\D/g, '').slice(0, 6);
@@ -105,7 +121,15 @@ export default function LoginPage() {
 
   if (step === 'email') {
     return (
-      <form onSubmit={handleSendOtp} className="space-y-5 rounded-lg bg-white p-8 shadow">
+      <>
+        {sessionLimitSessions && (
+          <SessionLimitModal
+            sessions={sessionLimitSessions}
+            onRetry={handleSessionLimitRetry}
+            onCancel={() => { setSessionLimitSessions(null); pendingOtp.current = null; }}
+          />
+        )}
+        <form onSubmit={handleSendOtp} className="space-y-5 rounded-lg bg-white p-8 shadow">
         <div>
           <label htmlFor="email" className="block text-sm font-medium text-gray-700">
             Email address
@@ -126,11 +150,20 @@ export default function LoginPage() {
           {loading ? 'Sending...' : 'Send verification code'}
         </Button>
       </form>
+      </>
     );
   }
 
   return (
-    <form onSubmit={handleVerifyOtp} className="space-y-5 rounded-lg bg-white p-8 shadow">
+    <>
+      {sessionLimitSessions && (
+        <SessionLimitModal
+          sessions={sessionLimitSessions}
+          onRetry={handleSessionLimitRetry}
+          onCancel={() => { setSessionLimitSessions(null); pendingOtp.current = null; }}
+        />
+      )}
+      <form onSubmit={handleVerifyOtp} className="space-y-5 rounded-lg bg-white p-8 shadow">
       <div className="text-center">
         <p className="text-sm text-gray-600">
           We sent a 6-digit code to
@@ -185,5 +218,6 @@ export default function LoginPage() {
         )}
       </div>
     </form>
+    </>
   );
 }

@@ -33,3 +33,22 @@ export const logout = () => api.post('/auth/logout');
  * @returns {Promise<import('axios').AxiosResponse<{ok: boolean}>>}
  */
 export const heartbeat = () => api.get('/auth/heartbeat');
+
+/**
+ * Lists the current user's active sessions.
+ * @returns {Promise<import('axios').AxiosResponse<{data: Array}>>}
+ */
+export const listSessions = () => api.get('/auth/sessions');
+
+/**
+ * Revokes a specific session by ID.
+ * @param {string} sessionId
+ * @returns {Promise<import('axios').AxiosResponse>}
+ */
+export const revokeSession = (sessionId) => api.delete(`/auth/sessions/${sessionId}`);
+
+/**
+ * Force logout all sessions for the current user.
+ * @returns {Promise<import('axios').AxiosResponse>}
+ */
+export const revokeAllSessions = () => api.delete('/auth/sessions');
