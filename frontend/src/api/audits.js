@@ -24,3 +24,12 @@ export const applySdf = (id) => api.post(`/audits/${id}/apply-sdf`);
 /** @param {string} auditId @param {string} responseId @param {object} payload - { reason } */
 export const unlockResponse = (auditId, responseId, payload) =>
   api.patch(`/audits/${auditId}/responses/${responseId}/unlock`, payload);
+
+/** @param {string} auditId */
+export const listDelegates = (auditId) => api.get(`/audits/${auditId}/delegates`);
+
+/** @param {string} auditId @param {object} payload - { userId, sectionIds } */
+export const createDelegates = (auditId, payload) => api.post(`/audits/${auditId}/delegates`, payload);
+
+/** @param {string} auditId @param {string} delegateId */
+export const removeDelegate = (auditId, delegateId) => api.delete(`/audits/${auditId}/delegates/${delegateId}`);

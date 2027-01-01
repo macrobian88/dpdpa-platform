@@ -3,11 +3,12 @@ import { useParams, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, Play, Pause, Send, CheckCircle, Lock, Unlock,
   BarChart3, ClipboardList, FileText, MessageSquare, Clock,
-  Shield, Users, UserPlus, X, ChevronDown, ChevronRight,
-  Upload, Download, Eye, AlertTriangle,
+  Shield, Users, UserPlus, UserCheck, X, ChevronDown, ChevronRight,
+  Upload, Download, Eye, AlertTriangle, Trash2,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { getAudit, updateAuditStatus, addAssignee, removeAssignee, unlockResponse } from '../../api/audits.js';
+import { getAudit, updateAuditStatus, addAssignee, removeAssignee, unlockResponse, listDelegates, createDelegates, removeDelegate } from '../../api/audits.js';
+import { listOrgUsers } from '../../api/orgUsers.js';
 import { useAuth } from '../../hooks/useAuth.js';
 import { getRoleForOrg } from '../../utils/permissions.js';
 import Button from '../../components/Button.jsx';
@@ -55,10 +56,11 @@ const REVIEW_STATUS_COLORS = {
   rejected: 'bg-red-100 text-red-700',
 };
 
-const TABS = [
+const BASE_TABS = [
   { id: 'overview', label: 'Overview', icon: BarChart3 },
   { id: 'assessment', label: 'Assessment', icon: ClipboardList },
   { id: 'evidence', label: 'Evidence', icon: FileText },
+  { id: 'delegates', label: 'Delegates', icon: UserCheck, roles: ['org_admin', 'platform_admin'] },
   { id: 'queries', label: 'Queries', icon: MessageSquare },
   { id: 'timeline', label: 'Timeline', icon: Clock },
 ];
@@ -101,6 +103,14 @@ export default function AuditWorkspacePage() {
   const [statusLoading, setStatusLoading] = useState(false);
   const [selectedSection, setSelectedSection] = useState(null);
   const [expandedControl, setExpandedControl] = useState(null);
+  const [delegates, setDelegates] = useState([]);
+
+  const fetchDelegates = useCallback(async (auditId) => {
+    try {
+      const { data } = await listDelegates(auditId);
+      setDelegates(data.data || []);
+    } catch { /* delegates are optional — fail silently */ }
+  }, []);
 
   const fetchAudit = useCallback(async () => {
     try {
@@ -118,7 +128,7 @@ export default function AuditWorkspacePage() {
     }
   }, [id, navigate, selectedSection]);
 
-  useEffect(() => { fetchAudit(); }, [fetchAudit]);
+  useEffect(() => { fetchAudit(); fetchDelegates(id); }, [fetchAudit, fetchDelegates, id]);
 
   const handleStatusChange = async () => {
     if (!statusModal) return;
@@ -172,6 +182,13 @@ export default function AuditWorkspacePage() {
     (progress.byStatus?.non_compliant || 0) +
     (progress.byStatus?.not_applicable || 0);
   const pct = totalControls ? Math.round((completedControls / totalControls) * 100) : 0;
+  const userOrgRole = getRoleForOrg(user, audit.orgId);
+  const visibleTabs = BASE_TABS.filter((t) => {
+    if (!t.roles) return true;
+    if (t.roles.includes(userOrgRole)) return true;
+    if (t.roles.includes('platform_admin') && user?.isPlatformAdmin) return true;
+    return false;
+  });
 
   return (
     <div className="space-y-6">
@@ -216,7 +233,7 @@ export default function AuditWorkspacePage() {
       {/* Tabs */}
       <div className="border-b border-gray-200">
         <nav className="flex gap-6">
-          {TABS.map((tab) => {
+          {visibleTabs.map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
             return (
@@ -241,9 +258,12 @@ export default function AuditWorkspacePage() {
         <OverviewTab audit={audit} progress={progress} pct={pct} totalControls={totalControls} completedControls={completedControls} sections={sections} assignees={assignees} onRemoveAssignee={handleRemoveAssignee} user={user} onRefresh={fetchAudit} />
       )}
       {activeTab === 'assessment' && (
-        <AssessmentTab sections={sections} selectedSection={selectedSection} onSelectSection={setSelectedSection} expandedControl={expandedControl} onToggleControl={setExpandedControl} audit={audit} user={user} userOrgRole={getRoleForOrg(user, audit.orgId)} onRefresh={fetchAudit} />
+        <AssessmentTab sections={sections} selectedSection={selectedSection} onSelectSection={setSelectedSection} expandedControl={expandedControl} onToggleControl={setExpandedControl} audit={audit} user={user} userOrgRole={userOrgRole} delegates={delegates} onRefresh={fetchAudit} />
       )}
       {activeTab === 'evidence' && <EvidenceTab responses={responses} />}
+      {activeTab === 'delegates' && (
+        <DelegatesTab audit={audit} delegates={delegates} onRefresh={() => fetchDelegates(id)} />
+      )}
       {activeTab === 'queries' && <QueriesTab />}
       {activeTab === 'timeline' && <TimelineTab audit={audit} />}
 
@@ -387,11 +407,29 @@ function OverviewTab({ audit, progress, pct, totalControls, completedControls, s
   );
 }
 
-function AssessmentTab({ sections, selectedSection, onSelectSection, expandedControl, onToggleControl, audit, user, userOrgRole, onRefresh }) {
-  const currentControls = sections.find((s) => s.id === selectedSection)?.controls || [];
+function AssessmentTab({ sections, selectedSection, onSelectSection, expandedControl, onToggleControl, audit, user, userOrgRole, delegates, onRefresh }) {
   const isAuditLocked = LOCKED_STATUSES.has(audit.status);
   const isOrgWriter = ORG_WRITER_ROLES.has(userOrgRole);
   const isAssessor = userOrgRole === 'assessment_executive' || user?.isPlatformAdmin;
+  const isOrgExecRw = userOrgRole === 'org_executive_rw';
+  const isOrgAdmin = userOrgRole === 'org_admin' || user?.isPlatformAdmin;
+
+  // Build delegation maps
+  const delegatedSectionIds = new Set(
+    (delegates || []).filter((d) => d.userId === user?.id).map((d) => d.sectionId)
+  );
+  const sectionDelegateMap = {};
+  for (const d of delegates || []) {
+    if (!sectionDelegateMap[d.sectionId]) sectionDelegateMap[d.sectionId] = [];
+    sectionDelegateMap[d.sectionId].push(d);
+  }
+
+  // org_executive_rw: only show delegated sections
+  const visibleSections = isOrgExecRw && !user?.isPlatformAdmin
+    ? sections.filter((sec) => delegatedSectionIds.has(sec.id))
+    : sections;
+
+  const currentControls = visibleSections.find((s) => s.id === selectedSection)?.controls || [];
 
   const [unlockModal, setUnlockModal] = useState(null);
   const [unlockReason, setUnlockReason] = useState('');
@@ -427,23 +465,38 @@ function AssessmentTab({ sections, selectedSection, onSelectSection, expandedCon
       {/* Sidebar */}
       <div className="w-64 shrink-0 space-y-1">
         <h3 className="mb-3 text-xs font-semibold uppercase text-gray-500">Sections</h3>
-        {sections.map((sec, i) => {
+        {visibleSections.map((sec, i) => {
           const secPct = sec.total ? Math.round((sec.done / sec.total) * 100) : 0;
           const active = selectedSection === sec.id;
+          const secDelegates = sectionDelegateMap[sec.id] || [];
+          const hasDelegates = secDelegates.length > 0;
           return (
             <button
               key={sec.id}
               onClick={() => onSelectSection(sec.id)}
-              className={`flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm transition ${
+              className={`group flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm transition ${
                 active ? 'bg-primary-50 text-primary-700 font-medium' : 'text-gray-700 hover:bg-gray-50'
               }`}
+              title={isOrgAdmin && hasDelegates ? `Delegated to: ${secDelegates.map((d) => d.user?.name || d.user?.email).join(', ')}` : undefined}
             >
-              <span className="truncate">Section {i + 1}</span>
+              <span className="flex items-center gap-1.5 truncate">
+                Section {i + 1}
+                {isOrgAdmin && hasDelegates && (
+                  <UserCheck size={12} className="text-green-500 shrink-0" />
+                )}
+              </span>
               <span className={`ml-2 text-xs ${active ? 'text-primary-500' : 'text-gray-400'}`}>{secPct}%</span>
             </button>
           );
         })}
-        {sections.length === 0 && <p className="text-sm text-gray-400">No sections</p>}
+        {visibleSections.length === 0 && isOrgExecRw && (
+          <div className="rounded-lg bg-gray-50 p-4 text-center">
+            <UserCheck size={24} className="mx-auto mb-2 text-gray-300" />
+            <p className="text-sm text-gray-500">No sections assigned to you.</p>
+            <p className="mt-1 text-xs text-gray-400">Contact your organization admin.</p>
+          </div>
+        )}
+        {visibleSections.length === 0 && !isOrgExecRw && <p className="text-sm text-gray-400">No sections</p>}
       </div>
 
       {/* Controls */}
@@ -629,6 +682,221 @@ function StatusTransitionModal({ statusModal, auditStatus, loading, onConfirm, o
           </Button>
         </div>
       </div>
+    </div>
+  );
+}
+
+function DelegatesTab({ audit, delegates, onRefresh }) {
+  const [showAssign, setShowAssign] = useState(false);
+  const [orgUsers, setOrgUsers] = useState([]);
+  const [loadingUsers, setLoadingUsers] = useState(false);
+  const [selectedUser, setSelectedUser] = useState('');
+  const [selectedSections, setSelectedSections] = useState([]);
+  const [assigning, setAssigning] = useState(false);
+  const [removing, setRemoving] = useState(null);
+
+  const responses = audit.responses || [];
+  const sectionMap = {};
+  for (const r of responses) {
+    const secId = r.control?.sectionId;
+    if (secId && !sectionMap[secId]) {
+      sectionMap[secId] = { id: secId, name: r.control?.sectionTitle || `Section` };
+    }
+  }
+  const allSections = Object.values(sectionMap);
+
+  const openAssignModal = async () => {
+    setShowAssign(true);
+    setLoadingUsers(true);
+    try {
+      const { data } = await listOrgUsers(audit.orgId, { limit: 200 });
+      const rwUsers = (data.data || []).filter((u) => u.role === 'org_executive_rw');
+      setOrgUsers(rwUsers);
+    } catch {
+      toast.error('Failed to load organization users');
+    } finally {
+      setLoadingUsers(false);
+    }
+  };
+
+  const handleAssign = async () => {
+    if (!selectedUser || selectedSections.length === 0) return;
+    setAssigning(true);
+    try {
+      await createDelegates(audit.id, { userId: selectedUser, sectionIds: selectedSections });
+      toast.success('Delegate assigned');
+      setShowAssign(false);
+      setSelectedUser('');
+      setSelectedSections([]);
+      onRefresh();
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Failed to assign delegate');
+    } finally {
+      setAssigning(false);
+    }
+  };
+
+  const handleRemove = async (delegateId) => {
+    setRemoving(delegateId);
+    try {
+      await removeDelegate(audit.id, delegateId);
+      toast.success('Delegate removed');
+      onRefresh();
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Failed to remove delegate');
+    } finally {
+      setRemoving(null);
+    }
+  };
+
+  const toggleSection = (secId) => {
+    setSelectedSections((prev) =>
+      prev.includes(secId) ? prev.filter((s) => s !== secId) : [...prev, secId]
+    );
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <div>
+          <h3 className="text-lg font-semibold text-gray-900">Section Delegates</h3>
+          <p className="text-sm text-gray-500">Assign org users to specific audit sections</p>
+        </div>
+        <Button variant="primary" size="sm" onClick={openAssignModal}>
+          <UserPlus size={14} className="mr-1" /> Assign Delegate
+        </Button>
+      </div>
+
+      {delegates.length === 0 ? (
+        <div className="rounded-lg border border-dashed border-gray-300 py-12 text-center">
+          <UserCheck size={36} className="mx-auto mb-3 text-gray-300" />
+          <p className="text-sm font-medium text-gray-500">No delegates assigned</p>
+          <p className="mt-1 text-xs text-gray-400">Assign org users to sections so they can focus on their areas</p>
+        </div>
+      ) : (
+        <div className="overflow-hidden rounded-lg border border-gray-200">
+          <table className="min-w-full divide-y divide-gray-200">
+            <thead className="bg-gray-50">
+              <tr>
+                <th className="px-4 py-3 text-left text-xs font-medium uppercase text-gray-500">Section</th>
+                <th className="px-4 py-3 text-left text-xs font-medium uppercase text-gray-500">Assigned User</th>
+                <th className="px-4 py-3 text-left text-xs font-medium uppercase text-gray-500">Assigned By</th>
+                <th className="px-4 py-3 text-left text-xs font-medium uppercase text-gray-500">Date</th>
+                <th className="px-4 py-3 text-right text-xs font-medium uppercase text-gray-500">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-200 bg-white">
+              {delegates.map((d) => (
+                <tr key={d.id} className="hover:bg-gray-50">
+                  <td className="px-4 py-3 text-sm font-medium text-gray-900">
+                    {d.section?.title || d.sectionId}
+                  </td>
+                  <td className="px-4 py-3 text-sm text-gray-700">
+                    <div className="flex items-center gap-2">
+                      <div className="flex h-6 w-6 items-center justify-center rounded-full bg-primary-100 text-xs font-medium text-primary-700">
+                        {(d.user?.name || d.user?.email || '?')[0].toUpperCase()}
+                      </div>
+                      {d.user?.name || d.user?.email}
+                    </div>
+                  </td>
+                  <td className="px-4 py-3 text-sm text-gray-500">
+                    {d.creator?.name || d.creator?.email || '—'}
+                  </td>
+                  <td className="px-4 py-3 text-sm text-gray-500">
+                    {new Date(d.createdAt).toLocaleDateString()}
+                  </td>
+                  <td className="px-4 py-3">
+                    <div className="flex justify-end">
+                      <button
+                        onClick={() => handleRemove(d.id)}
+                        disabled={removing === d.id}
+                        className="rounded p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-500 disabled:opacity-50"
+                        title="Remove delegate"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* Assign delegate modal */}
+      {showAssign && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+          <div className="mx-4 w-full max-w-lg rounded-lg bg-white shadow-xl">
+            <div className="px-6 py-4">
+              <h3 className="text-lg font-semibold text-gray-900">Assign Delegate</h3>
+              <p className="mt-1 text-sm text-gray-500">
+                Select a user and the sections they should be responsible for.
+              </p>
+
+              <div className="mt-4 space-y-4">
+                <div>
+                  <label className="text-xs font-medium text-gray-500 uppercase">User</label>
+                  {loadingUsers ? (
+                    <p className="mt-1 text-sm text-gray-400">Loading users...</p>
+                  ) : orgUsers.length === 0 ? (
+                    <p className="mt-1 text-sm text-gray-400">No org_executive_rw users found in this organization</p>
+                  ) : (
+                    <select
+                      value={selectedUser}
+                      onChange={(e) => setSelectedUser(e.target.value)}
+                      className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+                    >
+                      <option value="">Select a user...</option>
+                      {orgUsers.map((u) => (
+                        <option key={u.userId} value={u.userId}>{u.name || u.email}</option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+
+                <div>
+                  <label className="text-xs font-medium text-gray-500 uppercase">Sections</label>
+                  <div className="mt-1 max-h-48 space-y-1 overflow-y-auto rounded-lg border border-gray-200 p-2">
+                    {allSections.length === 0 ? (
+                      <p className="py-2 text-center text-sm text-gray-400">No sections available</p>
+                    ) : (
+                      allSections.map((sec) => (
+                        <label key={sec.id} className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 hover:bg-gray-50">
+                          <input
+                            type="checkbox"
+                            checked={selectedSections.includes(sec.id)}
+                            onChange={() => toggleSection(sec.id)}
+                            className="h-4 w-4 rounded border-gray-300 text-primary-600"
+                          />
+                          <span className="text-sm text-gray-700">{sec.name}</span>
+                        </label>
+                      ))
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 border-t border-gray-200 px-6 py-4">
+              <Button
+                variant="secondary"
+                onClick={() => { setShowAssign(false); setSelectedUser(''); setSelectedSections([]); }}
+                disabled={assigning}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                onClick={handleAssign}
+                disabled={assigning || !selectedUser || selectedSections.length === 0}
+              >
+                {assigning ? 'Assigning...' : 'Assign'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
