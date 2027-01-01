@@ -11,12 +11,49 @@ Master rules for Claude Code when working on this repository.
 
 ## 2. Database & Tenant Isolation
 
-- PostgreSQL with Row-Level Security (RLS). Every tenant-scoped table has an `org_id` column.
-- The `resolveTenant` middleware sets `SET app.current_org_id` on every authenticated request.
-- Four DB roles: `app_user` (RLS), `app_reporting` (cross-tenant aggregates), `app_platform_audit` (activity logs), `app_migrator` (migrations only).
-- `deployer` role is CI/CD-only (secrets manager) — never in `.env` files.
-- Migrations use `app_migrator`. Views are created by `deploy-views.sql` using the `deployer` role.
-- Always include `org_id` in WHERE clauses for tenant-scoped queries, even though RLS enforces it — defense in depth.
+### 2.1 Tenant ID Column
+- Every tenant-scoped table has a `tenant_id UUID NOT NULL` column with an index.
+- For `organizations`: `tenant_id = id` for root orgs, `tenant_id = root parent's id` for sub-orgs.
+- Platform-level tables (users, user_memberships, user_sessions, user_ip_whitelist, auth_events, activity_logs, frameworks, framework_sections, framework_questions) have NO `tenant_id` and NO RLS.
+
+### 2.2 Mandatory RLS Transaction Architecture
+- Tenant context is NOT middleware. No middleware makes tenant-scoped database queries.
+- The `resolveTenant` middleware only resolves `tenant_id` from Redis — it does NOT call `set_config`.
+- All tenant-scoped DB work MUST use `withTenantTransaction(tenantId, callback)` from `services/tenantContext.js`.
+- `withTenantTransaction` wraps the callback in a Sequelize managed transaction and sets `set_config('app.current_tenant_id', tenantId, true)` on the transaction's connection.
+- All queries inside the callback MUST use the provided transaction object.
+- Always include `tenant_id` in WHERE clauses for tenant-scoped queries, even though RLS enforces it — defense in depth.
+
+### 2.3 RLS Policies
+- Every tenant-scoped table has 4 policies (SELECT, INSERT, UPDATE, DELETE).
+- All policies check `tenant_id = current_setting('app.current_tenant_id')::uuid`.
+- Both `ROW LEVEL SECURITY` and `FORCE ROW LEVEL SECURITY` are enabled.
+
+### 2.4 Database Roles (7 roles — NO app_admin)
+- `app_schema_owner` (NOLOGIN, NO BYPASSRLS) — owns all tables and sequences.
+- `app_user` (LOGIN, NO BYPASSRLS) — runtime DML via explicit per-table grants (NOT blanket defaults). Member of `app_activity_reader`.
+- `app_migrator` (LOGIN, NO BYPASSRLS) — USAGE only on schema. DDL via `SET ROLE app_schema_owner` on a dedicated connection. Member of `app_schema_owner` (INHERIT FALSE). Does NOT create views.
+- `app_view_owner` (NOLOGIN, BYPASSRLS) — owns all views. SELECT-only on specific base tables.
+- `app_reporting` (LOGIN, NO BYPASSRLS) — SELECT on aggregate-only reporting views.
+- `app_platform_audit` (LOGIN, NO BYPASSRLS) — SELECT on `v_all_activity_logs` only.
+- `app_activity_reader` (NOLOGIN, NO BYPASSRLS) — SELECT on `v_org_activity_logs` only. Granted to `app_user`.
+
+### 2.5 Runtime Privileges
+- `app_user` does NOT receive default DML grants on all tables. Platform tables contain sensitive data and lack RLS.
+- Explicit per-table grants applied by `/backend/scripts/deploy-privileges.sql` (run by superuser after migrations).
+- New tables do NOT automatically receive `app_user` privileges — each must be added to `deploy-privileges.sql`.
+- Default privileges apply to sequences only (USAGE, SELECT).
+
+### 2.6 Migration Pattern
+- Every migration uses `withSchemaOwner(queryInterface, callback)` from `migrations/helpers/withSchemaOwner.cjs`.
+- This acquires a dedicated connection, runs `SET ROLE app_schema_owner`, executes DDL, and runs `RESET ROLE` in a finally block.
+- If `RESET ROLE` fails, the connection is destroyed — never returned to the pool.
+
+### 2.7 Deployment Order
+1. `bootstrap-roles.sql` (run by superuser, idempotent — creates roles)
+2. `sequelize-cli db:migrate` (run as `app_migrator` — DDL via SET ROLE)
+3. `deploy-privileges.sql` (run by superuser — explicit per-table grants)
+4. `deploy-views.sql` (run by superuser — views owned by `app_view_owner`)
 
 ## 3. Authentication & Authorization
 
