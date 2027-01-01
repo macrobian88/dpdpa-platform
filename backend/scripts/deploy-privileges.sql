@@ -27,6 +27,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON tenant_settings TO app_user;
 GRANT SELECT, INSERT, UPDATE, DELETE ON tenant_branding TO app_user;
 GRANT SELECT, INSERT, UPDATE, DELETE ON tenant_query_templates TO app_user;
 GRANT SELECT, INSERT, UPDATE, DELETE ON tenant_evidence_templates TO app_user;
+GRANT SELECT, INSERT, UPDATE ON org_exports TO app_user;
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON audits TO app_user;
 GRANT SELECT, INSERT, UPDATE, DELETE ON audit_assignees TO app_user;

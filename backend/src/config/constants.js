@@ -46,6 +46,7 @@ export const QUEUES = {
   REPORT: 'report',
   ACTIVITY_LOG: 'activity-log',
   VIRUS_SCAN: 'virus-scan',
+  ORG_EXPORT: 'org-export',
 };
 
 /** File upload limits */

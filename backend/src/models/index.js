@@ -7,6 +7,7 @@ import UserSession from './UserSession.js';
 import AuthEvent from './AuthEvent.js';
 import Organization from './Organization.js';
 import OrgAuditLog from './OrgAuditLog.js';
+import OrgExport from './OrgExport.js';
 
 const models = {
   User,
@@ -17,6 +18,7 @@ const models = {
   AuthEvent,
   Organization,
   OrgAuditLog,
+  OrgExport,
 };
 
 Object.values(models).forEach((model) => {

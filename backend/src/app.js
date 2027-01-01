@@ -18,6 +18,7 @@ import authRoutes from './routes/auth.js';
 import orgUsersRoutes from './routes/orgUsers.js';
 import meRoutes from './routes/me.js';
 import organizationsRoutes from './routes/organizations.js';
+import orgExportRoutes from './routes/orgExport.js';
 
 const app = express();
 
@@ -66,6 +67,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/me', meRoutes);
 app.use('/api/orgs/:orgId/users', orgUsersRoutes);
 app.use('/api/organizations', organizationsRoutes);
+app.use('/api/organizations/:orgId/export', orgExportRoutes);
 
 // ---------------------------------------------------------------------------
 // 404 catch-all
