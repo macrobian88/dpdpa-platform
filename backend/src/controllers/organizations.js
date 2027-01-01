@@ -73,7 +73,11 @@ export async function listOrgsHandler(req, res) {
   const where = {};
 
   if (req.query.parent_id) where.parentOrgId = req.query.parent_id;
-  if (req.query.status) where.status = req.query.status;
+  if (req.query.status) {
+    where.status = req.query.status;
+  } else if (!(req.user.isPlatformAdmin && req.query.include_deleted === 'true')) {
+    where.status = { [Op.ne]: 'deleted' };
+  }
   if (req.query.industry) where.industry = { [Op.iLike]: `%${req.query.industry}%` };
   if (req.query.is_sdf !== undefined) where.isSdf = req.query.is_sdf === 'true';
   if (req.query.search) {

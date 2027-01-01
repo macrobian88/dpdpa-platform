@@ -23,7 +23,7 @@ import { sequelize } from '../config/db.js';
  * @property {string|null} city
  * @property {string|null} state
  * @property {string|null} pincode
- * @property {'active'|'suspended'|'inactive'} status
+ * @property {'active'|'suspended'|'inactive'|'deleted'} status
  * @property {Date|null} suspendedAt
  * @property {string|null} suspendedReason
  */
@@ -112,9 +112,14 @@ const Organization = sequelize.define('Organization', {
     allowNull: true,
   },
   status: {
-    type: DataTypes.ENUM('active', 'suspended', 'inactive'),
+    type: DataTypes.ENUM('active', 'suspended', 'inactive', 'deleted'),
     defaultValue: 'active',
     allowNull: false,
+  },
+  deletedAt: {
+    type: DataTypes.DATE,
+    allowNull: true,
+    field: 'deleted_at',
   },
   suspendedAt: {
     type: DataTypes.DATE,

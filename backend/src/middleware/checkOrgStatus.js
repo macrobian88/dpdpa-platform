@@ -1,23 +1,21 @@
 import Organization from '../models/Organization.js';
 
 /**
- * Middleware that checks whether the resolved org (req.orgId) is active.
- * If the org is suspended, returns 403 unless the user is platform_admin.
- * Must be applied AFTER resolveOrg so req.orgId is available.
+ * Middleware that checks whether the target org is writable.
+ * Reads org ID from req.orgId (set by resolveOrg), falling back to req.params.id or req.params.orgId.
+ * Deleted orgs return 410 Gone for ALL users (including platform_admin) — they are read-only.
+ * Suspended/inactive orgs return 403 unless the user is platform_admin.
  *
  * @type {import('express').RequestHandler}
  */
 export async function checkOrgStatus(req, res, next) {
-  if (req.user?.isPlatformAdmin) {
-    return next();
-  }
-
-  if (!req.orgId) {
+  const orgId = req.orgId || req.params.id || req.params.orgId;
+  if (!orgId) {
     return next();
   }
 
   try {
-    const org = await Organization.findByPk(req.orgId, { attributes: ['id', 'status'] });
+    const org = await Organization.findByPk(orgId, { attributes: ['id', 'status'] });
 
     if (!org) {
       return res.status(404).json({
@@ -25,6 +23,18 @@ export async function checkOrgStatus(req, res, next) {
         code: 'ORG_NOT_FOUND',
         correlationId: req.correlationId,
       });
+    }
+
+    if (org.status === 'deleted') {
+      return res.status(410).json({
+        error: 'Organization has been deleted. All endpoints are read-only.',
+        code: 'ORG_DELETED',
+        correlationId: req.correlationId,
+      });
+    }
+
+    if (req.user?.isPlatformAdmin) {
+      return next();
     }
 
     if (org.status === 'suspended') {
