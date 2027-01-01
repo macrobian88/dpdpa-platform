@@ -19,6 +19,7 @@ import { CSS } from '@dnd-kit/utilities';
 import {
   ArrowLeft, Plus, GripVertical, Trash2, ChevronDown, ChevronRight,
   Send, Copy, Shield, AlertTriangle, Edit3, MoveRight, X,
+  Download, Upload,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
@@ -26,7 +27,9 @@ import {
   createSection, updateSection, deleteSection,
   createControl, updateControl, deleteControl, moveControl,
   createQuestion, updateQuestion, deleteQuestion,
+  exportFramework, exportTemplate,
 } from '../../api/frameworks.js';
+import ImportControlsModal from './ImportControlsModal.jsx';
 import { useAuth } from '../../hooks/useAuth.js';
 import Button from '../../components/Button.jsx';
 import ConfirmModal from '../../components/ConfirmModal.jsx';
@@ -357,6 +360,7 @@ export default function FrameworkBuilderPage() {
   const [newSectionTitle, setNewSectionTitle] = useState('');
   const [publishModal, setPublishModal] = useState(false);
   const [publishLoading, setPublishLoading] = useState(false);
+  const [importModal, setImportModal] = useState(false);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -545,6 +549,33 @@ export default function FrameworkBuilderPage() {
     }
   };
 
+  const triggerDownload = (blob, filename) => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleExport = async () => {
+    try {
+      const { data } = await exportFramework(id);
+      triggerDownload(data, `${framework.name.replace(/[^a-zA-Z0-9]/g, '_')}_v${framework.version}.csv`);
+    } catch {
+      toast.error('Failed to export');
+    }
+  };
+
+  const handleDownloadTemplate = async () => {
+    try {
+      const { data } = await exportTemplate(id);
+      triggerDownload(data, 'framework_import_template.csv');
+    } catch {
+      toast.error('Failed to download template');
+    }
+  };
+
   if (loading) return <div className="py-12 text-center text-gray-400">Loading...</div>;
   if (!framework) return <div className="py-12 text-center text-gray-400">Framework not found</div>;
 
@@ -570,23 +601,50 @@ export default function FrameworkBuilderPage() {
           </div>
         </div>
 
-        {isPlatformAdmin && (
-          <div className="flex items-center gap-2">
-            <Button size="sm" variant="secondary" onClick={handleClone}>
-              <Copy size={14} className="mr-1" /> Clone
-            </Button>
-            {isDraft && (
-              <Button size="sm" onClick={() => setPublishModal(true)}>
-                <Send size={14} className="mr-1" /> Publish
+        <div className="flex items-center gap-2">
+          {/* Export/Import — any authenticated user can export; import requires platform_admin + draft */}
+          <Button size="sm" variant="secondary" onClick={handleExport}>
+            <Download size={14} className="mr-1" /> Export
+          </Button>
+          {isPlatformAdmin && (
+            <>
+              <div className="relative group">
+                <Button size="sm" variant="secondary" onClick={handleDownloadTemplate} disabled={!isDraft}>
+                  <Download size={14} className="mr-1" /> Template
+                </Button>
+                {!isDraft && (
+                  <span className="pointer-events-none absolute -bottom-8 left-1/2 -translate-x-1/2 whitespace-nowrap rounded bg-gray-800 px-2 py-1 text-xs text-white opacity-0 group-hover:opacity-100 transition-opacity">
+                    Clone to a new draft version to edit
+                  </span>
+                )}
+              </div>
+              <div className="relative group">
+                <Button size="sm" variant="secondary" onClick={() => setImportModal(true)} disabled={!isDraft}>
+                  <Upload size={14} className="mr-1" /> Import
+                </Button>
+                {!isDraft && (
+                  <span className="pointer-events-none absolute -bottom-8 left-1/2 -translate-x-1/2 whitespace-nowrap rounded bg-gray-800 px-2 py-1 text-xs text-white opacity-0 group-hover:opacity-100 transition-opacity">
+                    Clone to a new draft version to edit
+                  </span>
+                )}
+              </div>
+              <div className="mx-1 h-5 w-px bg-gray-300" />
+              <Button size="sm" variant="secondary" onClick={handleClone}>
+                <Copy size={14} className="mr-1" /> Clone
               </Button>
-            )}
-            {framework.status !== 'archived' && (
-              <Button size="sm" variant="ghost" onClick={handleArchive}>
-                Archive
-              </Button>
-            )}
-          </div>
-        )}
+              {isDraft && (
+                <Button size="sm" onClick={() => setPublishModal(true)}>
+                  <Send size={14} className="mr-1" /> Publish
+                </Button>
+              )}
+              {framework.status !== 'archived' && (
+                <Button size="sm" variant="ghost" onClick={handleArchive}>
+                  Archive
+                </Button>
+              )}
+            </>
+          )}
+        </div>
       </div>
 
       {!isDraft && (
@@ -730,6 +788,13 @@ export default function FrameworkBuilderPage() {
         loading={publishLoading}
         onConfirm={handlePublish}
         onCancel={() => setPublishModal(false)}
+      />
+
+      <ImportControlsModal
+        open={importModal}
+        frameworkId={id}
+        onClose={() => setImportModal(false)}
+        onImported={reload}
       />
     </div>
   );

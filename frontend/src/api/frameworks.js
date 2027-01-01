@@ -69,3 +69,22 @@ export const updateQuestion = (controlId, questionId, payload) =>
 /** @param {string} controlId @param {string} questionId */
 export const deleteQuestion = (controlId, questionId) =>
   api.delete(`/controls/${controlId}/questions/${questionId}`);
+
+/** @param {string} id */
+export const exportFramework = (id) =>
+  api.get(`/frameworks/${id}/export`, { responseType: 'blob' });
+
+/** @param {string} id */
+export const exportTemplate = (id) =>
+  api.get(`/frameworks/${id}/export-template`, { responseType: 'blob' });
+
+/** @param {string} id @param {File} file */
+export const importFramework = (id, file) => {
+  const form = new FormData();
+  form.append('file', file);
+  return api.post(`/frameworks/${id}/import`, form, { headers: { 'Content-Type': 'multipart/form-data' } });
+};
+
+/** @param {string} id @param {string} importId */
+export const confirmImport = (id, importId) =>
+  api.post(`/frameworks/${id}/import/confirm`, { importId });
