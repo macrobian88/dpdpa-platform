@@ -3,6 +3,7 @@ import { Op } from 'sequelize';
 import Organization from '../models/Organization.js';
 import OrgAuditLog from '../models/OrgAuditLog.js';
 import UserMembership from '../models/UserMembership.js';
+import Audit from '../models/Audit.js';
 import { withTenantTransaction } from '../services/tenantContext.js';
 
 /**
@@ -193,6 +194,7 @@ export async function updateOrgHandler(req, res) {
 
 /**
  * PATCH /api/organizations/:id/sdf — toggle SDF status (platform_admin).
+ * When enabling SDF, checks for active audits that may need SDF controls added.
  * @type {import('express').RequestHandler}
  */
 export async function toggleSdfHandler(req, res) {
@@ -209,6 +211,46 @@ export async function toggleSdfHandler(req, res) {
   }
 
   const oldValues = { isSdf: org.isSdf, sdfEffectiveDate: org.sdfEffectiveDate };
+
+  if (isSdf && !org.isSdf) {
+    const activeAudits = await Audit.findAll({
+      where: {
+        organizationId: id,
+        status: { [Op.in]: ['draft', 'in_progress', 'under_review'] },
+        includesSdf: false,
+      },
+      attributes: ['id', 'title', 'status', 'frameworkId'],
+    });
+
+    if (activeAudits.length > 0) {
+      await withTenantTransaction(org.tenantId, async (transaction) => {
+        org.isSdf = true;
+        org.sdfEffectiveDate = sdfEffectiveDate || new Date();
+        await org.save({ transaction });
+
+        await OrgAuditLog.create({
+          tenantId: org.tenantId,
+          orgId: id,
+          action: 'sdf_enabled',
+          changedBy: req.user.id,
+          oldValues,
+          newValues: { isSdf: true, sdfEffectiveDate: org.sdfEffectiveDate },
+        }, { transaction });
+      });
+
+      return res.json({
+        data: org,
+        sdfDecisionRequired: true,
+        activeAudits: activeAudits.map((a) => ({
+          id: a.id,
+          title: a.title,
+          status: a.status,
+          frameworkId: a.frameworkId,
+        })),
+        message: `${activeAudits.length} active audit(s) do not include SDF controls. Use POST /api/audits/:id/apply-sdf to add them.`,
+      });
+    }
+  }
 
   await withTenantTransaction(org.tenantId, async (transaction) => {
     org.isSdf = isSdf;

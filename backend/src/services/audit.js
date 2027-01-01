@@ -285,6 +285,71 @@ export async function addAssignee(auditId, tenantId, userId, role, actingUserId)
 }
 
 /**
+ * Adds SDF-only controls from the audit's framework to audit_responses.
+ * Called when an org is designated as SDF after the audit was created.
+ * @param {string} auditId
+ * @param {string} tenantId
+ * @param {string} userId
+ */
+export async function applySdfControls(auditId, tenantId, userId) {
+  return withTenantTransaction(tenantId, async (transaction) => {
+    const audit = await Audit.findByPk(auditId, {
+      include: [{ model: AuditResponse, as: 'responses', attributes: ['controlId'] }],
+      transaction,
+      lock: true,
+    });
+
+    if (!audit) throw Object.assign(new Error('Audit not found'), { statusCode: 404 });
+    if (audit.includesSdf) throw Object.assign(new Error('Audit already includes SDF controls'), { statusCode: 409 });
+    if (['completed', 'closed'].includes(audit.status)) {
+      throw Object.assign(new Error('Cannot modify a completed or closed audit'), { statusCode: 409 });
+    }
+
+    const framework = await Framework.findByPk(audit.frameworkId, {
+      include: [{
+        model: FrameworkSection,
+        as: 'sections',
+        include: [{ model: FrameworkControl, as: 'controls', where: { isSdfOnly: true } }],
+      }],
+      transaction,
+    });
+
+    const existingControlIds = new Set((audit.responses || []).map((r) => r.controlId));
+    const newResponses = [];
+
+    for (const section of framework?.sections || []) {
+      for (const control of section.controls || []) {
+        if (!existingControlIds.has(control.id)) {
+          newResponses.push({
+            tenantId,
+            auditId,
+            controlId: control.id,
+            status: 'not_started',
+          });
+        }
+      }
+    }
+
+    if (newResponses.length) {
+      await AuditResponse.bulkCreate(newResponses, { transaction });
+    }
+
+    await audit.update({ includesSdf: true }, { transaction });
+
+    await AuditEvent.create({
+      tenantId,
+      auditId,
+      eventType: 'sdf_controls_applied',
+      description: `${newResponses.length} SDF-only controls added after organization designated as SDF`,
+      metadata: { addedControlCount: newResponses.length },
+      createdBy: userId,
+    }, { transaction });
+
+    return { addedControls: newResponses.length };
+  });
+}
+
+/**
  * @param {string} auditId
  * @param {string} tenantId
  * @param {string} userId

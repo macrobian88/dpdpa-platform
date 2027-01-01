@@ -1,6 +1,19 @@
 import * as auditService from '../services/audit.js';
 
 /**
+ * POST /api/audits/:id/apply-sdf
+ */
+export async function applySdfHandler(req, res, next) {
+  try {
+    const result = await auditService.applySdfControls(req.params.id, req.tenantId, req.user.id);
+    res.json({ data: result });
+  } catch (err) {
+    if (err.statusCode) return res.status(err.statusCode).json({ error: err.message, correlationId: req.correlationId });
+    next(err);
+  }
+}
+
+/**
  * POST /api/orgs/:orgId/audits
  */
 export async function createAuditHandler(req, res, next) {

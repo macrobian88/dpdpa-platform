@@ -8,6 +8,7 @@ import { csrfProtect } from '../middleware/csrf.js';
 import { validate } from '../middleware/validate.js';
 import { createAuditSchema, updateAuditStatusSchema, addAssigneeSchema, listAuditsSchema } from '../validators/audits.js';
 import {
+  applySdfHandler,
   createAuditHandler,
   listAuditsHandler,
   getAuditHandler,
@@ -46,6 +47,17 @@ router.get(
   resolveTenant,
   resolveAudit,
   getAuditHandler,
+);
+
+// POST /api/audits/:id/apply-sdf — add SDF-only controls to existing audit
+router.post(
+  '/:id/apply-sdf',
+  auth,
+  resolveTenant,
+  resolveAudit,
+  csrfProtect,
+  authorize('platform_admin'),
+  applySdfHandler,
 );
 
 // PATCH /api/audits/:id/status — change audit status
