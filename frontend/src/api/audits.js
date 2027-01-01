@@ -20,3 +20,7 @@ export const removeAssignee = (id, userId) => api.delete(`/audits/${id}/assignee
 
 /** @param {string} id */
 export const applySdf = (id) => api.post(`/audits/${id}/apply-sdf`);
+
+/** @param {string} auditId @param {string} responseId @param {object} payload - { reason } */
+export const unlockResponse = (auditId, responseId, payload) =>
+  api.patch(`/audits/${auditId}/responses/${responseId}/unlock`, payload);

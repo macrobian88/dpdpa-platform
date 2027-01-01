@@ -1,14 +1,15 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
-  ArrowLeft, Play, Pause, Send, CheckCircle, Lock,
+  ArrowLeft, Play, Pause, Send, CheckCircle, Lock, Unlock,
   BarChart3, ClipboardList, FileText, MessageSquare, Clock,
   Shield, Users, UserPlus, X, ChevronDown, ChevronRight,
   Upload, Download, Eye, AlertTriangle,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { getAudit, updateAuditStatus, addAssignee, removeAssignee } from '../../api/audits.js';
+import { getAudit, updateAuditStatus, addAssignee, removeAssignee, unlockResponse } from '../../api/audits.js';
 import { useAuth } from '../../hooks/useAuth.js';
+import { getRoleForOrg } from '../../utils/permissions.js';
 import Button from '../../components/Button.jsx';
 import ConfirmModal from '../../components/ConfirmModal.jsx';
 
@@ -62,6 +63,9 @@ const TABS = [
   { id: 'timeline', label: 'Timeline', icon: Clock },
 ];
 
+const LOCKED_STATUSES = new Set(['under_review', 'completed', 'closed']);
+const ORG_WRITER_ROLES = new Set(['org_admin', 'org_executive_rw']);
+
 const TRANSITIONS = {
   draft: [{ to: 'in_progress', label: 'Start Assessment', icon: Play, variant: 'primary' }],
   in_progress: [
@@ -69,9 +73,17 @@ const TRANSITIONS = {
     { to: 'paused', label: 'Pause', icon: Pause, variant: 'secondary' },
   ],
   paused: [{ to: 'in_progress', label: 'Resume', icon: Play, variant: 'primary' }],
-  under_review: [{ to: 'completed', label: 'Complete', icon: CheckCircle, variant: 'primary' }],
+  under_review: [
+    { to: 'completed', label: 'Complete', icon: CheckCircle, variant: 'primary' },
+    { to: 'in_progress', label: 'Back to In Progress', icon: Play, variant: 'secondary' },
+  ],
   completed: [{ to: 'closed', label: 'Close Audit', icon: Lock, variant: 'secondary' }],
   closed: [],
+};
+
+const TRANSITION_WARNINGS = {
+  under_review: 'This will lock all responses for the organization. Org users will not be able to make changes until the review is complete.',
+  in_progress_from_review: 'Only rejected responses will be editable. Accepted responses remain locked until an assessor unlocks them.',
 };
 
 /**
@@ -229,19 +241,16 @@ export default function AuditWorkspacePage() {
         <OverviewTab audit={audit} progress={progress} pct={pct} totalControls={totalControls} completedControls={completedControls} sections={sections} assignees={assignees} onRemoveAssignee={handleRemoveAssignee} user={user} onRefresh={fetchAudit} />
       )}
       {activeTab === 'assessment' && (
-        <AssessmentTab sections={sections} selectedSection={selectedSection} onSelectSection={setSelectedSection} expandedControl={expandedControl} onToggleControl={setExpandedControl} audit={audit} user={user} />
+        <AssessmentTab sections={sections} selectedSection={selectedSection} onSelectSection={setSelectedSection} expandedControl={expandedControl} onToggleControl={setExpandedControl} audit={audit} user={user} userOrgRole={getRoleForOrg(user, audit.orgId)} onRefresh={fetchAudit} />
       )}
       {activeTab === 'evidence' && <EvidenceTab responses={responses} />}
       {activeTab === 'queries' && <QueriesTab />}
       {activeTab === 'timeline' && <TimelineTab audit={audit} />}
 
       {/* Status transition modal */}
-      <ConfirmModal
-        open={!!statusModal}
-        title={`${statusModal?.label}`}
-        message={`Change audit status to "${STATUS_LABELS[statusModal?.to]}"?`}
-        confirmLabel={statusModal?.label}
-        variant="primary"
+      <StatusTransitionModal
+        statusModal={statusModal}
+        auditStatus={audit.status}
         loading={statusLoading}
         onConfirm={handleStatusChange}
         onCancel={() => setStatusModal(null)}
@@ -378,11 +387,43 @@ function OverviewTab({ audit, progress, pct, totalControls, completedControls, s
   );
 }
 
-function AssessmentTab({ sections, selectedSection, onSelectSection, expandedControl, onToggleControl, audit, user }) {
+function AssessmentTab({ sections, selectedSection, onSelectSection, expandedControl, onToggleControl, audit, user, userOrgRole, onRefresh }) {
   const currentControls = sections.find((s) => s.id === selectedSection)?.controls || [];
+  const isAuditLocked = LOCKED_STATUSES.has(audit.status);
+  const isOrgWriter = ORG_WRITER_ROLES.has(userOrgRole);
+  const isAssessor = userOrgRole === 'assessment_executive' || user?.isPlatformAdmin;
+
+  const [unlockModal, setUnlockModal] = useState(null);
+  const [unlockReason, setUnlockReason] = useState('');
+  const [unlockLoading, setUnlockLoading] = useState(false);
+
+  const handleUnlock = async () => {
+    if (!unlockModal || !unlockReason.trim()) return;
+    setUnlockLoading(true);
+    try {
+      await unlockResponse(audit.id, unlockModal.id, { reason: unlockReason.trim() });
+      toast.success(`Control ${unlockModal.control?.controlRef} unlocked`);
+      setUnlockModal(null);
+      setUnlockReason('');
+      onRefresh();
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Failed to unlock response');
+    } finally {
+      setUnlockLoading(false);
+    }
+  };
 
   return (
     <div className="flex gap-6">
+      {/* Audit-level lock banner for org users */}
+      {isAuditLocked && isOrgWriter && (
+        <div className="absolute left-0 right-0 top-0 z-10">
+          <div className="mx-auto flex max-w-5xl items-center gap-2 rounded-b-lg bg-purple-50 px-4 py-2.5 text-sm text-purple-700 shadow-sm">
+            <Lock size={14} /> Audit is {audit.status.replace('_', ' ')} — all controls are locked for your role
+          </div>
+        </div>
+      )}
+
       {/* Sidebar */}
       <div className="w-64 shrink-0 space-y-1">
         <h3 className="mb-3 text-xs font-semibold uppercase text-gray-500">Sections</h3>
@@ -414,9 +455,13 @@ function AssessmentTab({ sections, selectedSection, onSelectSection, expandedCon
             const ctrl = resp.control || {};
             const expanded = expandedControl === resp.id;
             const isLocked = resp.isLocked;
+            const fieldsDisabled = isAuditLocked || (isLocked && isOrgWriter);
+            const showLockedBanner = isLocked && isOrgWriter;
+            const reviewerName = resp.reviewer?.name || resp.reviewer?.email;
+            const lockedDate = resp.lockedAt ? new Date(resp.lockedAt).toLocaleDateString() : null;
 
             return (
-              <div key={resp.id} className="rounded-lg border border-gray-200 bg-white">
+              <div key={resp.id} className={`rounded-lg border bg-white ${isLocked ? 'border-amber-200' : 'border-gray-200'}`}>
                 <button
                   onClick={() => onToggleControl(expanded ? null : resp.id)}
                   className="flex w-full items-center gap-3 px-4 py-3 text-left"
@@ -437,9 +482,35 @@ function AssessmentTab({ sections, selectedSection, onSelectSection, expandedCon
 
                 {expanded && (
                   <div className="border-t border-gray-100 px-4 py-4 space-y-4">
-                    {isLocked && (
+                    {/* Locked banner for org writers */}
+                    {showLockedBanner && (
                       <div className="flex items-center gap-2 rounded bg-amber-50 px-3 py-2 text-sm text-amber-700">
-                        <Lock size={14} /> Locked — accepted by assessor
+                        <Lock size={14} />
+                        <span>
+                          Locked — Accepted{reviewerName ? ` by ${reviewerName}` : ''}{lockedDate ? ` on ${lockedDate}` : ''}
+                        </span>
+                      </div>
+                    )}
+
+                    {/* Audit-level lock banner */}
+                    {isAuditLocked && !isLocked && isOrgWriter && (
+                      <div className="flex items-center gap-2 rounded bg-purple-50 px-3 py-2 text-sm text-purple-700">
+                        <Lock size={14} /> Audit locked — {audit.status.replace('_', ' ')}
+                      </div>
+                    )}
+
+                    {/* Unlock button for assessors viewing locked controls */}
+                    {isLocked && isAssessor && !isAuditLocked && (
+                      <div className="flex items-center justify-between rounded bg-amber-50 px-3 py-2">
+                        <span className="flex items-center gap-2 text-sm text-amber-700">
+                          <Lock size={14} /> This control is locked (accepted)
+                        </span>
+                        <button
+                          onClick={() => setUnlockModal(resp)}
+                          className="flex items-center gap-1 rounded-md bg-amber-100 px-2.5 py-1 text-xs font-medium text-amber-800 hover:bg-amber-200 transition"
+                        >
+                          <Unlock size={12} /> Unlock
+                        </button>
                       </div>
                     )}
 
@@ -447,7 +518,7 @@ function AssessmentTab({ sections, selectedSection, onSelectSection, expandedCon
                       <label className="text-xs font-medium text-gray-500 uppercase">Status</label>
                       <select
                         value={resp.status}
-                        disabled={isLocked || audit.status === 'closed'}
+                        disabled={fieldsDisabled}
                         className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm disabled:bg-gray-50 disabled:text-gray-400"
                       >
                         {Object.entries(RESPONSE_STATUS_LABELS).map(([k, v]) => (
@@ -460,7 +531,7 @@ function AssessmentTab({ sections, selectedSection, onSelectSection, expandedCon
                       <label className="text-xs font-medium text-gray-500 uppercase">Notes</label>
                       <textarea
                         defaultValue={resp.notes || ''}
-                        disabled={isLocked || audit.status === 'closed'}
+                        disabled={fieldsDisabled}
                         rows={3}
                         className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm disabled:bg-gray-50"
                         placeholder="Add compliance notes..."
@@ -470,12 +541,13 @@ function AssessmentTab({ sections, selectedSection, onSelectSection, expandedCon
                     <div>
                       <label className="text-xs font-medium text-gray-500 uppercase">Evidence</label>
                       <div className="mt-1 flex items-center gap-2">
-                        <button
-                          disabled={isLocked || audit.status === 'closed'}
-                          className="flex items-center gap-1.5 rounded-lg border border-dashed border-gray-300 px-3 py-2 text-sm text-gray-500 hover:border-primary-400 hover:text-primary-600 disabled:opacity-50"
-                        >
-                          <Upload size={14} /> Upload Evidence
-                        </button>
+                        {!fieldsDisabled ? (
+                          <button className="flex items-center gap-1.5 rounded-lg border border-dashed border-gray-300 px-3 py-2 text-sm text-gray-500 hover:border-primary-400 hover:text-primary-600">
+                            <Upload size={14} /> Upload Evidence
+                          </button>
+                        ) : (
+                          <p className="text-xs text-gray-400">Uploads disabled while control is locked</p>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -484,6 +556,78 @@ function AssessmentTab({ sections, selectedSection, onSelectSection, expandedCon
             );
           })
         )}
+      </div>
+
+      {/* Unlock confirmation modal */}
+      {unlockModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+          <div className="mx-4 w-full max-w-md rounded-lg bg-white shadow-xl">
+            <div className="px-6 py-4">
+              <h3 className="text-lg font-semibold text-gray-900">Unlock Response</h3>
+              <p className="mt-2 text-sm text-gray-600">
+                Unlock <span className="font-mono font-medium">{unlockModal.control?.controlRef}</span> — {unlockModal.control?.title}?
+                This will reset its review status and allow the organization to edit it again.
+              </p>
+              <div className="mt-4">
+                <label className="text-xs font-medium text-gray-500 uppercase">Reason for unlocking</label>
+                <textarea
+                  value={unlockReason}
+                  onChange={(e) => setUnlockReason(e.target.value)}
+                  rows={3}
+                  className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary-500 focus:ring-1 focus:ring-primary-500"
+                  placeholder="Explain why this response needs to be unlocked..."
+                  autoFocus
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 border-t border-gray-200 px-6 py-4">
+              <Button variant="secondary" onClick={() => { setUnlockModal(null); setUnlockReason(''); }} disabled={unlockLoading}>
+                Cancel
+              </Button>
+              <Button variant="primary" onClick={handleUnlock} disabled={unlockLoading || !unlockReason.trim()}>
+                {unlockLoading ? 'Unlocking...' : 'Unlock Response'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function StatusTransitionModal({ statusModal, auditStatus, loading, onConfirm, onCancel }) {
+  if (!statusModal) return null;
+
+  const warningKey = statusModal.to === 'under_review'
+    ? 'under_review'
+    : (statusModal.to === 'in_progress' && auditStatus === 'under_review')
+      ? 'in_progress_from_review'
+      : null;
+  const warning = warningKey ? TRANSITION_WARNINGS[warningKey] : null;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+      <div className="mx-4 w-full max-w-md rounded-lg bg-white shadow-xl">
+        <div className="px-6 py-4">
+          <h3 className="text-lg font-semibold text-gray-900">{statusModal.label}</h3>
+          <p className="mt-2 text-sm text-gray-600">
+            Change audit status to &ldquo;{STATUS_LABELS[statusModal.to]}&rdquo;?
+          </p>
+          {warning && (
+            <div className="mt-3 flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2.5 text-sm text-amber-800">
+              <AlertTriangle size={16} className="mt-0.5 shrink-0" />
+              <span>{warning}</span>
+            </div>
+          )}
+        </div>
+        <div className="flex justify-end gap-2 border-t border-gray-200 px-6 py-4">
+          <Button variant="secondary" onClick={onCancel} disabled={loading}>
+            Cancel
+          </Button>
+          <Button variant="primary" onClick={onConfirm} disabled={loading}>
+            {loading ? 'Processing...' : statusModal.label}
+          </Button>
+        </div>
       </div>
     </div>
   );

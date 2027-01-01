@@ -44,7 +44,7 @@ const PERMISSION_MATRIX = {
  * @param {string} orgId
  * @returns {string|null} The user's role for this org, or null
  */
-function getRoleForOrg(user, orgId) {
+export function getRoleForOrg(user, orgId) {
   if (!user || !orgId) return null;
   if (user.isPlatformAdmin) return 'platform_admin';
   const membership = user.memberships?.find((m) => m.orgId === orgId);
