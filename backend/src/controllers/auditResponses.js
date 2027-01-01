@@ -336,3 +336,53 @@ export async function bulkReviewHandler(req, res, next) {
     next(err);
   }
 }
+
+/**
+ * PATCH /api/audits/:auditId/responses/:responseId/unlock
+ * Assessor unlocks a previously accepted response so org users can edit it again.
+ * @param {import('express').Request} req
+ * @param {import('express').Response} res
+ * @param {import('express').NextFunction} next
+ */
+export async function unlockResponseHandler(req, res, next) {
+  try {
+    const { reason } = req.body;
+    const result = await withTenantTransaction(req.tenantId, async (transaction) => {
+      const response = await AuditResponse.findByPk(req.params.responseId, {
+        include: [{ model: FrameworkControl, as: 'control', attributes: ['controlRef', 'title'] }],
+        transaction,
+        lock: true,
+      });
+      if (!response) throw Object.assign(new Error('Response not found'), { statusCode: 404 });
+      if (response.auditId !== req.audit.id) throw Object.assign(new Error('Response does not belong to this audit'), { statusCode: 403 });
+
+      if (!response.isLocked) {
+        throw Object.assign(new Error('Response is not locked'), { statusCode: 409 });
+      }
+
+      await response.update({
+        isLocked: false,
+        lockedAt: null,
+        reviewStatus: null,
+        reviewNotes: null,
+      }, { transaction });
+
+      const controlRef = response.control?.controlRef || response.controlId;
+
+      await AuditEvent.create({
+        tenantId: req.tenantId,
+        auditId: req.audit.id,
+        eventType: 'response_unlocked',
+        description: `Control ${controlRef} unlocked by assessor: ${reason}`,
+        metadata: { responseId: response.id, controlRef, reason, unlockedBy: req.user.id },
+        createdBy: req.user.id,
+      }, { transaction });
+
+      return response;
+    });
+
+    res.json({ data: result });
+  } catch (err) {
+    next(err);
+  }
+}

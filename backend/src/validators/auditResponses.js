@@ -29,3 +29,8 @@ export const bulkReviewSchema = Joi.object({
   reviewStatus: Joi.string().valid('accepted', 'rejected').required(),
   reviewNotes: Joi.string().allow('', null).max(10000),
 });
+
+/** PATCH /api/audits/:auditId/responses/:responseId/unlock */
+export const unlockResponseSchema = Joi.object({
+  reason: Joi.string().max(2000).required(),
+});

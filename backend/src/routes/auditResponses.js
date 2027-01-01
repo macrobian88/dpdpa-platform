@@ -8,7 +8,7 @@ import { resolveResponse } from '../middleware/resolveResponse.js';
 import { csrfProtect } from '../middleware/csrf.js';
 import { validate } from '../middleware/validate.js';
 import { lockCheck } from '../middleware/lockCheck.js';
-import { updateResponseSchema, saveAnswersSchema, reviewResponseSchema, bulkReviewSchema } from '../validators/auditResponses.js';
+import { updateResponseSchema, saveAnswersSchema, reviewResponseSchema, bulkReviewSchema, unlockResponseSchema } from '../validators/auditResponses.js';
 import {
   updateResponseHandler,
   saveAnswersHandler,
@@ -17,6 +17,7 @@ import {
   submitResponseHandler,
   reviewResponseHandler,
   bulkReviewHandler,
+  unlockResponseHandler,
 } from '../controllers/auditResponses.js';
 
 const upload = multer({
@@ -116,6 +117,19 @@ router.post(
   authorize('platform_admin', 'assessment_executive'),
   validate(bulkReviewSchema),
   bulkReviewHandler,
+);
+
+// PATCH /api/audits/:auditId/responses/:responseId/unlock — assessor unlocks a response
+router.patch(
+  '/:auditId/responses/:responseId/unlock',
+  auth,
+  resolveTenant,
+  resolveAudit,
+  resolveResponse,
+  csrfProtect,
+  authorize('platform_admin', 'assessment_executive'),
+  validate(unlockResponseSchema),
+  unlockResponseHandler,
 );
 
 export default router;
