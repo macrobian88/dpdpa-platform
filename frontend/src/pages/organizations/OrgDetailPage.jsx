@@ -10,6 +10,7 @@ import OrgUsersTab from './OrgUsersTab.jsx';
 import OrgAuditsTab from './tabs/OrgAuditsTab.jsx';
 import OrgSdfHistoryTab from './tabs/OrgSdfHistoryTab.jsx';
 import OrgActivityLogTab from './tabs/OrgActivityLogTab.jsx';
+import OrgDataPrivacyTab from './tabs/OrgDataPrivacyTab.jsx';
 
 const TABS = [
   { key: 'overview', label: 'Overview' },
@@ -19,6 +20,7 @@ const TABS = [
   { key: 'audits', label: 'Audits' },
   { key: 'sdf-history', label: 'SDF History' },
   { key: 'activity', label: 'Activity Log' },
+  { key: 'data-privacy', label: 'Data & Privacy' },
 ];
 
 /**
@@ -132,6 +134,7 @@ export default function OrgDetailPage() {
       {activeTab === 'audits' && <OrgAuditsTab orgId={id} />}
       {activeTab === 'sdf-history' && <OrgSdfHistoryTab orgId={id} />}
       {activeTab === 'activity' && <OrgActivityLogTab orgId={id} />}
+      {activeTab === 'data-privacy' && <OrgDataPrivacyTab orgId={id} org={org} />}
     </div>
   );
 }

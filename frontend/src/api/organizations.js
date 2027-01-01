@@ -64,3 +64,25 @@ export const reactivateOrg = (id) => api.patch(`/organizations/${id}/reactivate`
  * @returns {Promise<import('axios').AxiosResponse<{data: object, meta: object}>>}
  */
 export const deleteOrg = (id) => api.delete(`/organizations/${id}`);
+
+/**
+ * @param {string} orgId
+ * @returns {Promise<import('axios').AxiosResponse<{data: {exportId: string, status: string}}>>}
+ */
+export const initiateExport = (orgId) => api.post(`/organizations/${orgId}/export`);
+
+/**
+ * @param {string} orgId
+ * @param {string} exportId
+ * @returns {Promise<import('axios').AxiosResponse<{data: object}>>}
+ */
+export const getExportStatus = (orgId, exportId) =>
+  api.get(`/organizations/${orgId}/export/${exportId}/status`);
+
+/**
+ * @param {string} orgId
+ * @param {string} exportId
+ * @returns {Promise<import('axios').AxiosResponse<{data: {downloadUrl: string, expiresIn: number, fileSize: number|null}}>>}
+ */
+export const downloadExport = (orgId, exportId) =>
+  api.get(`/organizations/${orgId}/export/${exportId}/download`);
