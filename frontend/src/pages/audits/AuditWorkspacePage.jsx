@@ -9,6 +9,7 @@ import {
 import toast from 'react-hot-toast';
 import { getAudit, updateAuditStatus, addAssignee, removeAssignee, unlockResponse, listDelegates, createDelegates, removeDelegate, initiateSignoff, verifySignoff, listSignoffs } from '../../api/audits.js';
 import { listOrgUsers } from '../../api/orgUsers.js';
+import { listQueries, createQuery } from '../../api/queries.js';
 import { useAuth } from '../../hooks/useAuth.js';
 import { getRoleForOrg } from '../../utils/permissions.js';
 import Button from '../../components/Button.jsx';
@@ -293,7 +294,7 @@ export default function AuditWorkspacePage() {
       {activeTab === 'delegates' && (
         <DelegatesTab audit={audit} delegates={delegates} onRefresh={() => fetchDelegates(id)} />
       )}
-      {activeTab === 'queries' && <QueriesTab />}
+      {activeTab === 'queries' && <QueriesTab audit={audit} sections={sections} user={user} userOrgRole={userOrgRole} />}
       {activeTab === 'timeline' && <TimelineTab audit={audit} />}
 
       {/* Status transition modal */}
@@ -1148,11 +1149,222 @@ function EvidenceTab({ responses }) {
   );
 }
 
-function QueriesTab() {
+function QueriesTab({ audit, sections, user, userOrgRole }) {
+  const navigate = useNavigate();
+  const [queries, setQueries] = useState([]);
+  const [meta, setMeta] = useState({});
+  const [loading, setLoading] = useState(true);
+  const [filterStatus, setFilterStatus] = useState('');
+  const [filterPriority, setFilterPriority] = useState('');
+  const [filterOverdue, setFilterOverdue] = useState(false);
+  const [page, setPage] = useState(1);
+  const [showRaiseModal, setShowRaiseModal] = useState(false);
+
+  const isAssessor = user?.isPlatformAdmin || userOrgRole === 'assessment_executive';
+
+  const fetchQueries = useCallback(async () => {
+    setLoading(true);
+    try {
+      const params = { page, limit: 20 };
+      if (filterStatus) params.status = filterStatus;
+      if (filterPriority) params.priority = filterPriority;
+      if (filterOverdue) params.overdue = 'true';
+      const res = await listQueries(audit.id, params);
+      setQueries(res.data.data);
+      setMeta(res.data.meta || {});
+    } catch { /* ignore */ }
+    setLoading(false);
+  }, [audit.id, page, filterStatus, filterPriority, filterOverdue]);
+
+  useEffect(() => { fetchQueries(); }, [fetchQueries]);
+
+  const PRIORITY_COLORS = { high: 'bg-red-100 text-red-700', medium: 'bg-yellow-100 text-yellow-700', low: 'bg-green-100 text-green-700' };
+  const Q_STATUS_COLORS = { open: 'bg-blue-100 text-blue-700', responded: 'bg-teal-100 text-teal-700', under_review: 'bg-purple-100 text-purple-700', closed: 'bg-gray-100 text-gray-600', escalated: 'bg-red-100 text-red-700' };
+
+  const allControls = (sections || []).flatMap((s) =>
+    (s.controls || []).map((c) => ({ id: c.id, ref: c.controlRef || c.ref, title: c.title, sectionTitle: s.title }))
+  );
+
   return (
-    <div className="py-12 text-center text-gray-400">
-      <MessageSquare size={48} className="mx-auto mb-3 text-gray-300" />
-      <p>Formal queries will be available in Epic 6</p>
+    <div className="space-y-4">
+      {/* Filters row */}
+      <div className="flex flex-wrap items-center gap-3">
+        <select value={filterStatus} onChange={(e) => { setFilterStatus(e.target.value); setPage(1); }} className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm">
+          <option value="">All Statuses</option>
+          <option value="open">Open</option>
+          <option value="responded">Responded</option>
+          <option value="under_review">Under Review</option>
+          <option value="escalated">Escalated</option>
+          <option value="closed">Closed</option>
+        </select>
+        <select value={filterPriority} onChange={(e) => { setFilterPriority(e.target.value); setPage(1); }} className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm">
+          <option value="">All Priorities</option>
+          <option value="high">High</option>
+          <option value="medium">Medium</option>
+          <option value="low">Low</option>
+        </select>
+        <label className="flex items-center gap-1.5 text-sm text-gray-600">
+          <input type="checkbox" checked={filterOverdue} onChange={(e) => { setFilterOverdue(e.target.checked); setPage(1); }} className="rounded" />
+          Overdue only
+        </label>
+        <div className="flex-1" />
+        {isAssessor && (
+          <Button variant="primary" size="sm" onClick={() => setShowRaiseModal(true)}>
+            <MessageSquare size={14} className="mr-1" /> Raise Query
+          </Button>
+        )}
+      </div>
+
+      {/* Query list */}
+      {loading ? (
+        <div className="py-12 text-center text-gray-400">Loading...</div>
+      ) : queries.length === 0 ? (
+        <div className="py-12 text-center text-gray-400">
+          <MessageSquare size={48} className="mx-auto mb-3 text-gray-300" />
+          <p>No queries found</p>
+        </div>
+      ) : (
+        <div className="overflow-hidden rounded-lg border border-gray-200">
+          <table className="min-w-full divide-y divide-gray-200">
+            <thead className="bg-gray-50">
+              <tr>
+                <th className="px-4 py-3 text-left text-xs font-medium uppercase text-gray-500">Ref</th>
+                <th className="px-4 py-3 text-left text-xs font-medium uppercase text-gray-500">Subject</th>
+                <th className="px-4 py-3 text-left text-xs font-medium uppercase text-gray-500">Priority</th>
+                <th className="px-4 py-3 text-left text-xs font-medium uppercase text-gray-500">Status</th>
+                <th className="px-4 py-3 text-left text-xs font-medium uppercase text-gray-500">SLA</th>
+                <th className="px-4 py-3 text-left text-xs font-medium uppercase text-gray-500">Raised By</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100 bg-white">
+              {queries.map((q) => {
+                const isOverdue = q.slaDeadline && new Date(q.slaDeadline) < new Date() && !['closed'].includes(q.status) && q.slaRemainingSeconds == null;
+                const slaText = q.slaDeadline ? formatSlaCountdown(q.slaDeadline, q.slaRemainingSeconds) : '—';
+                return (
+                  <tr key={q.id} className="cursor-pointer hover:bg-gray-50" onClick={() => navigate(`/queries/${q.id}`)}>
+                    <td className="whitespace-nowrap px-4 py-3 text-sm font-mono font-medium text-primary-600">{q.queryRef}</td>
+                    <td className="px-4 py-3 text-sm text-gray-900">{q.subject}</td>
+                    <td className="px-4 py-3"><span className={`rounded-full px-2 py-0.5 text-xs font-medium ${PRIORITY_COLORS[q.priority]}`}>{q.priority}</span></td>
+                    <td className="px-4 py-3"><span className={`rounded-full px-2 py-0.5 text-xs font-medium ${Q_STATUS_COLORS[q.status]}`}>{q.status.replace('_', ' ')}</span></td>
+                    <td className={`whitespace-nowrap px-4 py-3 text-sm ${isOverdue ? 'font-semibold text-red-600' : 'text-gray-500'}`}>{slaText}</td>
+                    <td className="px-4 py-3 text-sm text-gray-600">{q.raisedByUser?.name || q.raisedByUser?.email || '—'}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* Pagination */}
+      {meta.totalPages > 1 && (
+        <div className="flex items-center justify-between pt-2">
+          <p className="text-sm text-gray-500">Page {meta.page} of {meta.totalPages} ({meta.total} queries)</p>
+          <div className="flex gap-2">
+            <Button variant="secondary" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</Button>
+            <Button variant="secondary" size="sm" disabled={page >= meta.totalPages} onClick={() => setPage(page + 1)}>Next</Button>
+          </div>
+        </div>
+      )}
+
+      {/* Raise Query Modal */}
+      {showRaiseModal && (
+        <RaiseQueryModal
+          auditId={audit.id}
+          controls={allControls}
+          onClose={() => setShowRaiseModal(false)}
+          onCreated={() => { setShowRaiseModal(false); fetchQueries(); }}
+        />
+      )}
+    </div>
+  );
+}
+
+function formatSlaCountdown(deadline, remainingSeconds) {
+  if (remainingSeconds != null) return `Paused (${Math.floor(remainingSeconds / 3600)}h left)`;
+  const diff = new Date(deadline) - new Date();
+  if (diff <= 0) {
+    const overdue = Math.abs(diff);
+    const h = Math.floor(overdue / 3600_000);
+    return h > 24 ? `${Math.floor(h / 24)}d overdue` : `${h}h overdue`;
+  }
+  const h = Math.floor(diff / 3600_000);
+  return h > 24 ? `${Math.floor(h / 24)}d ${h % 24}h left` : `${h}h ${Math.floor((diff % 3600_000) / 60_000)}m left`;
+}
+
+function RaiseQueryModal({ auditId, controls, onClose, onCreated }) {
+  const [subject, setSubject] = useState('');
+  const [description, setDescription] = useState('');
+  const [priority, setPriority] = useState('medium');
+  const [controlId, setControlId] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setLoading(true);
+    try {
+      await createQuery(auditId, {
+        subject,
+        description,
+        priority,
+        controlId: controlId || null,
+      });
+      toast.success('Query raised successfully');
+      onCreated();
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Failed to raise query');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+      <div className="mx-4 w-full max-w-lg rounded-lg bg-white shadow-xl">
+        <form onSubmit={handleSubmit}>
+          <div className="px-6 py-4">
+            <h3 className="text-lg font-semibold text-gray-900">Raise Query</h3>
+
+            <div className="mt-4 space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700">Control</label>
+                <select value={controlId} onChange={(e) => setControlId(e.target.value)} className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
+                  <option value="">General (no specific control)</option>
+                  {controls.map((c) => (
+                    <option key={c.id} value={c.id}>{c.ref} — {c.title} ({c.sectionTitle})</option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700">Subject *</label>
+                <input type="text" value={subject} onChange={(e) => setSubject(e.target.value)} required maxLength={255} className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" placeholder="Brief description of the query" />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700">Description *</label>
+                <textarea value={description} onChange={(e) => setDescription(e.target.value)} required rows={4} className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" placeholder="Detailed query description..." />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700">Priority</label>
+                <select value={priority} onChange={(e) => setPriority(e.target.value)} className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
+                  <option value="high">High (24h SLA)</option>
+                  <option value="medium">Medium (48h SLA)</option>
+                  <option value="low">Low (72h SLA)</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2 border-t border-gray-200 px-6 py-4">
+            <Button type="button" variant="secondary" onClick={onClose} disabled={loading}>Cancel</Button>
+            <Button type="submit" variant="primary" disabled={loading || !subject.trim() || !description.trim()}>
+              {loading ? 'Raising...' : 'Raise Query'}
+            </Button>
+          </div>
+        </form>
+      </div>
     </div>
   );
 }

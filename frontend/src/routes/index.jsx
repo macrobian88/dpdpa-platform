@@ -11,6 +11,8 @@ import OrgDetailPage from '../pages/organizations/OrgDetailPage.jsx';
 import FrameworksPage from '../pages/frameworks/FrameworksPage.jsx';
 import AuditsPage from '../pages/audits/AuditsPage.jsx';
 import QueriesPage from '../pages/queries/QueriesPage.jsx';
+import QueryDetailPage from '../pages/queries/QueryDetailPage.jsx';
+import NotificationsPage from '../pages/notifications/NotificationsPage.jsx';
 import ReportsPage from '../pages/reports/ReportsPage.jsx';
 import UsersListPage from '../pages/users/UsersListPage.jsx';
 import InviteUserPage from '../pages/users/InviteUserPage.jsx';
@@ -155,6 +157,12 @@ export default function AppRoutes() {
 
         {/* User profile & sessions (any authenticated user) */}
         <Route path="settings/profile" element={<ProfilePage />} />
+
+        {/* Query detail (accessible by query ID, auth checked in backend) */}
+        <Route path="queries/:id" element={<QueryDetailPage />} />
+
+        {/* Notifications */}
+        <Route path="notifications" element={<NotificationsPage />} />
 
         {/* Legacy non-org-scoped fallbacks */}
         <Route
