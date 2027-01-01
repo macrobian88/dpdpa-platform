@@ -1,0 +1,9 @@
+/** Data subject queries / grievances page. @returns {JSX.Element} */
+export default function QueriesPage() {
+  return (
+    <div>
+      <h1 className="text-2xl font-bold text-gray-900">Queries</h1>
+      <p className="mt-1 text-sm text-gray-500">Data principal requests and grievances</p>
+    </div>
+  );
+}

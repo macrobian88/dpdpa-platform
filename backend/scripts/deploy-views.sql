@@ -1,0 +1,12 @@
+-- =============================================================================
+-- deploy-views.sql
+-- =============================================================================
+-- Run by CI/CD using the DB_USER_DEPLOYER (superuser) credentials stored in
+-- the deployment secrets manager. This role creates and owns database views.
+-- Local development uses a single superuser — this script is NOT needed locally.
+--
+-- Usage (CI/CD only):
+--   PGPASSWORD=$DB_PASS_DEPLOYER psql -h $DB_HOST -U $DB_USER_DEPLOYER -d $DB_NAME -f deploy-views.sql
+-- =============================================================================
+
+-- Placeholder: add CREATE OR REPLACE VIEW statements here as the schema evolves.
