@@ -1,10 +1,8 @@
-import redis from '../config/redis.js';
-
-const ORG_TENANT_MAP_KEY = 'org:tenant_map';
+import { resolveTenantId } from '../services/tenant.js';
 
 /**
  * Resolves tenant_id from req.orgId using Redis-cached org→tenant mapping.
- * This is ONLY an ID resolution — no tenant-scoped DB queries.
+ * This is ONLY an ID resolution — no tenant-scoped DB queries, no set_config.
  * The actual set_config happens in service-layer withTenantTransaction.
  *
  * Must run after resolveOrg so req.orgId is available.
@@ -25,13 +23,7 @@ export async function resolveTenant(req, res, next) {
   }
 
   try {
-    let tenantId = await redis.hget(ORG_TENANT_MAP_KEY, orgId);
-
-    if (!tenantId) {
-      tenantId = orgId;
-    }
-
-    req.tenantId = tenantId;
+    req.tenantId = await resolveTenantId(orgId);
     next();
   } catch (error) {
     next(error);

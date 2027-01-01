@@ -24,12 +24,18 @@ Master rules for Claude Code when working on this repository.
 - All queries inside the callback MUST use the provided transaction object.
 - Always include `tenant_id` in WHERE clauses for tenant-scoped queries, even though RLS enforces it — defense in depth.
 
-### 2.3 RLS Policies
-- Every tenant-scoped table has 4 policies (SELECT, INSERT, UPDATE, DELETE).
-- All policies check `tenant_id = current_setting('app.current_tenant_id')::uuid`.
+### 2.3 Fail-Closed Context Functions
+- `safe_current_tenant_id()` — returns `current_setting('app.current_tenant_id', true)::uuid`, or nil UUID on any error (matches nothing).
+- `safe_current_org_id()` — returns `current_setting('app.current_org_id', true)::uuid`, or nil UUID on any error (matches nothing).
+- Both are `STABLE` PL/pgSQL functions, created by the tenant_id migration.
+- `v_org_activity_logs` uses `safe_current_org_id()` for database-enforced org isolation.
+
+### 2.4 RLS Policies
+- Every tenant-scoped table has a single `tenant_isolation` policy (combined USING + WITH CHECK).
+- All policies check `tenant_id = safe_current_tenant_id()` (fail-closed: no context = no rows).
 - Both `ROW LEVEL SECURITY` and `FORCE ROW LEVEL SECURITY` are enabled.
 
-### 2.4 Database Roles (7 roles — NO app_admin)
+### 2.5 Database Roles (7 roles — NO app_admin)
 - `app_schema_owner` (NOLOGIN, NO BYPASSRLS) — owns all tables and sequences.
 - `app_user` (LOGIN, NO BYPASSRLS) — runtime DML via explicit per-table grants (NOT blanket defaults). Member of `app_activity_reader`.
 - `app_migrator` (LOGIN, NO BYPASSRLS) — USAGE only on schema. DDL via `SET ROLE app_schema_owner` on a dedicated connection. Member of `app_schema_owner` (INHERIT FALSE). Does NOT create views.
@@ -38,22 +44,38 @@ Master rules for Claude Code when working on this repository.
 - `app_platform_audit` (LOGIN, NO BYPASSRLS) — SELECT on `v_all_activity_logs` only.
 - `app_activity_reader` (NOLOGIN, NO BYPASSRLS) — SELECT on `v_org_activity_logs` only. Granted to `app_user`.
 
-### 2.5 Runtime Privileges
+### 2.6 Runtime Privileges
 - `app_user` does NOT receive default DML grants on all tables. Platform tables contain sensitive data and lack RLS.
 - Explicit per-table grants applied by `/backend/scripts/deploy-privileges.sql` (run by superuser after migrations).
 - New tables do NOT automatically receive `app_user` privileges — each must be added to `deploy-privileges.sql`.
 - Default privileges apply to sequences only (USAGE, SELECT).
 
-### 2.6 Migration Pattern
+### 2.7 Migration Pattern
 - Every migration uses `withSchemaOwner(queryInterface, callback)` from `migrations/helpers/withSchemaOwner.cjs`.
 - This acquires a dedicated connection, runs `SET ROLE app_schema_owner`, executes DDL, and runs `RESET ROLE` in a finally block.
 - If `RESET ROLE` fails, the connection is destroyed — never returned to the pool.
 
-### 2.7 Deployment Order
-1. `bootstrap-roles.sql` (run by superuser, idempotent — creates roles)
+### 2.8 Deployment Order
+1. `bootstrap-roles.sql` (run by superuser, idempotent — creates roles + sequence defaults)
 2. `sequelize-cli db:migrate` (run as `app_migrator` — DDL via SET ROLE)
 3. `deploy-privileges.sql` (run by superuser — explicit per-table grants)
 4. `deploy-views.sql` (run by superuser — views owned by `app_view_owner`)
+5. `verify-permissions.sql` (run by superuser — 29 security tests, deployment fails on any failure)
+6. `warmTenantCache.js` (run as app — populates Redis org→tenant cache before accepting requests)
+
+### 2.9 Sequelize Instances (Connection Isolation)
+- **`sequelize`** (app_user) — primary instance for all normal operations including platform admin writes (with `withTenantTransaction`).
+- **`reportingDb`** (app_reporting) — SELECT on aggregate-only views (v_compliance_scores, v_audit_summary, v_query_stats). CANNOT write. Controllers MUST NOT access.
+- **`platformAuditDb`** (app_platform_audit) — SELECT on v_all_activity_logs only. CANNOT write. Controllers MUST NOT access.
+- Only `platformAdmin.js` service may use `reportingDb` and `platformAuditDb`.
+
+### 2.10 Views (owned by app_view_owner NOLOGIN BYPASSRLS)
+- `v_compliance_scores` — aggregate compliance by tenant/section. Granted to `app_reporting`.
+- `v_audit_summary` — aggregate audit stats by tenant. Granted to `app_reporting`.
+- `v_query_stats` — aggregate query metrics by tenant. Granted to `app_reporting`.
+- `v_org_activity_logs` — org-scoped activity via `safe_current_org_id()` (fail-closed, restricted columns). Granted to `app_activity_reader` → `app_user`.
+- `v_org_tenant_map` — org→tenant mapping for cache warming. Granted to `app_user`.
+- `v_all_activity_logs` — all columns, all tenants. Granted to `app_platform_audit` only.
 
 ## 3. Authentication & Authorization
 

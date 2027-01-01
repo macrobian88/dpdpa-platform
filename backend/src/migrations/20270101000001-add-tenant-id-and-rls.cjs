@@ -1,11 +1,15 @@
 /**
  * Migration: Add tenant_id to all tenant-scoped tables and enable Row-Level Security.
  *
+ * Creates fail-closed context functions:
+ *   safe_current_tenant_id() — returns nil UUID if not set (matches nothing)
+ *   safe_current_org_id() — returns nil UUID if not set (matches nothing)
+ *
  * For organizations: tenant_id = id for root orgs, tenant_id = root parent's id for sub-orgs.
  * All other tables: tenant_id is a required UUID referencing the tenant.
  *
- * RLS policy: rows visible only when current_setting('app.current_tenant_id') = tenant_id.
- * CHECK constraint ensures tenant_id is set on INSERT.
+ * RLS policy: rows visible only when tenant_id = safe_current_tenant_id().
+ * FORCE ROW LEVEL SECURITY: even table owner is subject to RLS.
  */
 'use strict';
 
@@ -39,7 +43,30 @@ const TENANT_SCOPED_TABLES = [
 module.exports = {
   async up(queryInterface) {
     await withSchemaOwner(queryInterface, async (_connection, query) => {
-      // Add tenant_id column + index to each table
+      // --- Fail-closed context functions ---
+
+      await query(`
+        CREATE OR REPLACE FUNCTION safe_current_tenant_id() RETURNS uuid AS $$
+        BEGIN
+          RETURN current_setting('app.current_tenant_id', true)::uuid;
+        EXCEPTION WHEN OTHERS THEN
+          RETURN '00000000-0000-0000-0000-000000000000'::uuid;
+        END;
+        $$ LANGUAGE plpgsql STABLE
+      `);
+
+      await query(`
+        CREATE OR REPLACE FUNCTION safe_current_org_id() RETURNS uuid AS $$
+        BEGIN
+          RETURN current_setting('app.current_org_id', true)::uuid;
+        EXCEPTION WHEN OTHERS THEN
+          RETURN '00000000-0000-0000-0000-000000000000'::uuid;
+        END;
+        $$ LANGUAGE plpgsql STABLE
+      `);
+
+      // --- Add tenant_id column + index to each table ---
+
       for (const table of TENANT_SCOPED_TABLES) {
         await query(`
           ALTER TABLE "${table}"
@@ -61,44 +88,16 @@ module.exports = {
         `);
       }
 
-      // Enable RLS and create policies for each table
+      // --- Enable RLS and create policies using fail-closed function ---
+
       for (const table of TENANT_SCOPED_TABLES) {
         await query(`ALTER TABLE "${table}" ENABLE ROW LEVEL SECURITY`);
-
-        // Force RLS for table owner too (app_schema_owner is NOBYPASSRLS)
         await query(`ALTER TABLE "${table}" FORCE ROW LEVEL SECURITY`);
 
-        // SELECT policy: tenant_id must match session variable
         await query(`
-          CREATE POLICY "${table}_tenant_select"
-            ON "${table}"
-            FOR SELECT
-            USING (tenant_id = current_setting('app.current_tenant_id')::uuid)
-        `);
-
-        // INSERT policy: tenant_id must match session variable
-        await query(`
-          CREATE POLICY "${table}_tenant_insert"
-            ON "${table}"
-            FOR INSERT
-            WITH CHECK (tenant_id = current_setting('app.current_tenant_id')::uuid)
-        `);
-
-        // UPDATE policy: can only update rows in own tenant, cannot change tenant_id
-        await query(`
-          CREATE POLICY "${table}_tenant_update"
-            ON "${table}"
-            FOR UPDATE
-            USING (tenant_id = current_setting('app.current_tenant_id')::uuid)
-            WITH CHECK (tenant_id = current_setting('app.current_tenant_id')::uuid)
-        `);
-
-        // DELETE policy: can only delete rows in own tenant
-        await query(`
-          CREATE POLICY "${table}_tenant_delete"
-            ON "${table}"
-            FOR DELETE
-            USING (tenant_id = current_setting('app.current_tenant_id')::uuid)
+          CREATE POLICY tenant_isolation ON "${table}"
+            USING (tenant_id = safe_current_tenant_id())
+            WITH CHECK (tenant_id = safe_current_tenant_id())
         `);
       }
     });
@@ -107,19 +106,14 @@ module.exports = {
   async down(queryInterface) {
     await withSchemaOwner(queryInterface, async (_connection, query) => {
       for (const table of [...TENANT_SCOPED_TABLES].reverse()) {
-        // Drop all RLS policies
-        await query(`DROP POLICY IF EXISTS "${table}_tenant_select" ON "${table}"`);
-        await query(`DROP POLICY IF EXISTS "${table}_tenant_insert" ON "${table}"`);
-        await query(`DROP POLICY IF EXISTS "${table}_tenant_update" ON "${table}"`);
-        await query(`DROP POLICY IF EXISTS "${table}_tenant_delete" ON "${table}"`);
-
-        // Disable RLS
+        await query(`DROP POLICY IF EXISTS tenant_isolation ON "${table}"`);
         await query(`ALTER TABLE "${table}" DISABLE ROW LEVEL SECURITY`);
-
-        // Drop index and column
         await query(`DROP INDEX IF EXISTS idx_${table}_tenant_id`);
         await query(`ALTER TABLE "${table}" DROP COLUMN IF EXISTS tenant_id`);
       }
+
+      await query(`DROP FUNCTION IF EXISTS safe_current_org_id()`);
+      await query(`DROP FUNCTION IF EXISTS safe_current_tenant_id()`);
     });
   },
 };

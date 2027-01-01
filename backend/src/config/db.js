@@ -32,15 +32,24 @@ function createSequelizeInstance(username, password, options = {}) {
 /** Primary connection — RLS-enforced app_user role */
 export const sequelize = createSequelizeInstance(env.DB_USER_APP, env.DB_PASS_APP);
 
-/** Reporting connection — aggregate-only cross-tenant reads */
-export const sequelizeReporting = createSequelizeInstance(
+/**
+ * Reporting connection — aggregate-only cross-tenant reads.
+ * SELECT on: v_compliance_scores, v_audit_summary, v_query_stats.
+ * NO access to v_all_activity_logs or row-level data. CANNOT write.
+ * Controllers MUST NOT access this — only platformAdmin service uses it.
+ */
+export const reportingDb = createSequelizeInstance(
   env.DB_USER_REPORTING,
   env.DB_PASS_REPORTING,
   { pool: { max: 5, min: 1 } }
 );
 
-/** Platform audit connection — row-level activity logs */
-export const sequelizePlatformAudit = createSequelizeInstance(
+/**
+ * Platform audit connection — row-level activity logs for platform admin.
+ * SELECT on v_all_activity_logs only. CANNOT write.
+ * Controllers MUST NOT access this — only platformAdmin service uses it.
+ */
+export const platformAuditDb = createSequelizeInstance(
   env.DB_USER_PLATFORM_AUDIT,
   env.DB_PASS_PLATFORM_AUDIT,
   { pool: { max: 5, min: 1 } }
