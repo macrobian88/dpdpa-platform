@@ -9,6 +9,8 @@ import FrameworkControl from '../models/FrameworkControl.js';
 import Organization from '../models/Organization.js';
 import User from '../models/User.js';
 import { PAGINATION } from '../config/constants.js';
+import { onAuditClosed } from './auditSchedule.js';
+import logger from '../utils/logger.js';
 
 const VALID_TRANSITIONS = {
   draft: ['in_progress'],
@@ -250,6 +252,16 @@ export async function updateAuditStatus(auditId, tenantId, newStatus, userId) {
       metadata: { from: audit.status, to: newStatus },
       createdBy: userId,
     }, { transaction });
+
+    if (newStatus === 'closed') {
+      setImmediate(async () => {
+        try {
+          await onAuditClosed(audit, tenantId);
+        } catch (err) {
+          logger.error(`Schedule trigger on audit close failed for audit ${auditId}: ${err.message}`);
+        }
+      });
+    }
 
     return audit;
   });

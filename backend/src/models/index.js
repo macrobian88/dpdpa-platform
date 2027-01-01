@@ -18,6 +18,7 @@ import AuditResponse from './AuditResponse.js';
 import AuditResponseAnswer from './AuditResponseAnswer.js';
 import AuditEvidence from './AuditEvidence.js';
 import AuditEvent from './AuditEvent.js';
+import AuditSchedule from './AuditSchedule.js';
 
 const models = {
   User,
@@ -39,6 +40,7 @@ const models = {
   AuditResponseAnswer,
   AuditEvidence,
   AuditEvent,
+  AuditSchedule,
 };
 
 Object.values(models).forEach((model) => {

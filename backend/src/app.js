@@ -21,6 +21,7 @@ import organizationsRoutes from './routes/organizations.js';
 import orgExportRoutes from './routes/orgExport.js';
 import frameworkRoutes, { controlRouter, controlMoveRouter, questionRouter } from './routes/frameworks.js';
 import auditRoutes, { orgAuditRouter } from './routes/audits.js';
+import auditScheduleRoutes, { orgScheduleRouter } from './routes/auditSchedules.js';
 
 const app = express();
 
@@ -76,6 +77,8 @@ app.use('/api/controls/:controlId', controlMoveRouter);
 app.use('/api/controls/:controlId/questions', questionRouter);
 app.use('/api/audits', auditRoutes);
 app.use('/api/orgs/:orgId/audits', orgAuditRouter);
+app.use('/api/audit-schedules', auditScheduleRoutes);
+app.use('/api/organizations/:orgId/audit-schedules', orgScheduleRouter);
 
 // ---------------------------------------------------------------------------
 // 404 catch-all
