@@ -1,0 +1,19 @@
+import api from './axios.js';
+
+/** @param {object} [params] - { orgId, status, assessorId, page, limit } */
+export const listAudits = (params) => api.get('/audits', { params });
+
+/** @param {string} id */
+export const getAudit = (id) => api.get(`/audits/${id}`);
+
+/** @param {string} orgId @param {object} payload */
+export const createAudit = (orgId, payload) => api.post(`/orgs/${orgId}/audits`, payload);
+
+/** @param {string} id @param {string} status */
+export const updateAuditStatus = (id, status) => api.patch(`/audits/${id}/status`, { status });
+
+/** @param {string} id @param {object} payload - { userId, role } */
+export const addAssignee = (id, payload) => api.post(`/audits/${id}/assignees`, payload);
+
+/** @param {string} id @param {string} userId */
+export const removeAssignee = (id, userId) => api.delete(`/audits/${id}/assignees/${userId}`);

@@ -1,0 +1,585 @@
+import { useState, useEffect, useCallback } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
+import {
+  ArrowLeft, Play, Pause, Send, CheckCircle, Lock,
+  BarChart3, ClipboardList, FileText, MessageSquare, Clock,
+  Shield, Users, UserPlus, X, ChevronDown, ChevronRight,
+  Upload, Download, Eye, AlertTriangle,
+} from 'lucide-react';
+import toast from 'react-hot-toast';
+import { getAudit, updateAuditStatus, addAssignee, removeAssignee } from '../../api/audits.js';
+import { useAuth } from '../../hooks/useAuth.js';
+import Button from '../../components/Button.jsx';
+import ConfirmModal from '../../components/ConfirmModal.jsx';
+
+const STATUS_COLORS = {
+  draft: 'bg-gray-100 text-gray-700',
+  in_progress: 'bg-blue-100 text-blue-800',
+  paused: 'bg-yellow-100 text-yellow-800',
+  under_review: 'bg-purple-100 text-purple-800',
+  completed: 'bg-green-100 text-green-800',
+  closed: 'bg-gray-200 text-gray-600',
+};
+
+const STATUS_LABELS = {
+  draft: 'Draft',
+  in_progress: 'In Progress',
+  paused: 'Paused',
+  under_review: 'Under Review',
+  completed: 'Completed',
+  closed: 'Closed',
+};
+
+const RESPONSE_STATUS_COLORS = {
+  not_started: 'bg-gray-100 text-gray-600',
+  in_progress: 'bg-blue-100 text-blue-700',
+  compliant: 'bg-green-100 text-green-700',
+  partially_compliant: 'bg-yellow-100 text-yellow-700',
+  non_compliant: 'bg-red-100 text-red-700',
+  not_applicable: 'bg-gray-50 text-gray-500',
+};
+
+const RESPONSE_STATUS_LABELS = {
+  not_started: 'Not Started',
+  in_progress: 'In Progress',
+  compliant: 'Compliant',
+  partially_compliant: 'Partial',
+  non_compliant: 'Non-Compliant',
+  not_applicable: 'N/A',
+};
+
+const REVIEW_STATUS_COLORS = {
+  pending: 'bg-yellow-100 text-yellow-700',
+  accepted: 'bg-green-100 text-green-700',
+  rejected: 'bg-red-100 text-red-700',
+};
+
+const TABS = [
+  { id: 'overview', label: 'Overview', icon: BarChart3 },
+  { id: 'assessment', label: 'Assessment', icon: ClipboardList },
+  { id: 'evidence', label: 'Evidence', icon: FileText },
+  { id: 'queries', label: 'Queries', icon: MessageSquare },
+  { id: 'timeline', label: 'Timeline', icon: Clock },
+];
+
+const TRANSITIONS = {
+  draft: [{ to: 'in_progress', label: 'Start Assessment', icon: Play, variant: 'primary' }],
+  in_progress: [
+    { to: 'under_review', label: 'Submit for Review', icon: Send, variant: 'primary' },
+    { to: 'paused', label: 'Pause', icon: Pause, variant: 'secondary' },
+  ],
+  paused: [{ to: 'in_progress', label: 'Resume', icon: Play, variant: 'primary' }],
+  under_review: [{ to: 'completed', label: 'Complete', icon: CheckCircle, variant: 'primary' }],
+  completed: [{ to: 'closed', label: 'Close Audit', icon: Lock, variant: 'secondary' }],
+  closed: [],
+};
+
+/**
+ * @returns {JSX.Element}
+ */
+export default function AuditWorkspacePage() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const { user } = useAuth();
+
+  const [audit, setAudit] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState('overview');
+  const [statusModal, setStatusModal] = useState(null);
+  const [statusLoading, setStatusLoading] = useState(false);
+  const [selectedSection, setSelectedSection] = useState(null);
+  const [expandedControl, setExpandedControl] = useState(null);
+
+  const fetchAudit = useCallback(async () => {
+    try {
+      const { data } = await getAudit(id);
+      setAudit(data.data);
+      if (!selectedSection && data.data?.responses?.length) {
+        const sectionIds = [...new Set(data.data.responses.map((r) => r.control?.sectionId).filter(Boolean))];
+        if (sectionIds.length) setSelectedSection(sectionIds[0]);
+      }
+    } catch {
+      toast.error('Failed to load audit');
+      navigate('/audits');
+    } finally {
+      setLoading(false);
+    }
+  }, [id, navigate, selectedSection]);
+
+  useEffect(() => { fetchAudit(); }, [fetchAudit]);
+
+  const handleStatusChange = async () => {
+    if (!statusModal) return;
+    setStatusLoading(true);
+    try {
+      await updateAuditStatus(id, statusModal.to);
+      toast.success(`Status changed to ${STATUS_LABELS[statusModal.to]}`);
+      setStatusModal(null);
+      fetchAudit();
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Failed to update status');
+    } finally {
+      setStatusLoading(false);
+    }
+  };
+
+  const handleRemoveAssignee = async (userId) => {
+    try {
+      await removeAssignee(id, userId);
+      toast.success('Assignee removed');
+      fetchAudit();
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Failed to remove assignee');
+    }
+  };
+
+  if (loading) return <div className="py-12 text-center text-gray-400">Loading audit...</div>;
+  if (!audit) return null;
+
+  const progress = audit.progress || {};
+  const responses = audit.responses || [];
+  const assignees = audit.assignees || [];
+  const transitions = TRANSITIONS[audit.status] || [];
+
+  const sectionMap = {};
+  for (const r of responses) {
+    const secId = r.control?.sectionId;
+    if (!secId) continue;
+    if (!sectionMap[secId]) {
+      sectionMap[secId] = { id: secId, controls: [], total: 0, done: 0 };
+    }
+    sectionMap[secId].controls.push(r);
+    sectionMap[secId].total += 1;
+    if (!['not_started', 'in_progress'].includes(r.status)) sectionMap[secId].done += 1;
+  }
+  const sections = Object.values(sectionMap);
+
+  const totalControls = progress.total || 0;
+  const completedControls = (progress.byStatus?.compliant || 0) +
+    (progress.byStatus?.partially_compliant || 0) +
+    (progress.byStatus?.non_compliant || 0) +
+    (progress.byStatus?.not_applicable || 0);
+  const pct = totalControls ? Math.round((completedControls / totalControls) * 100) : 0;
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex items-start justify-between">
+        <div className="flex items-center gap-3">
+          <button onClick={() => navigate('/audits')} className="rounded p-1 hover:bg-gray-100">
+            <ArrowLeft size={20} />
+          </button>
+          <div>
+            <div className="flex items-center gap-3">
+              <h1 className="text-2xl font-bold text-gray-900">{audit.title}</h1>
+              <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS_COLORS[audit.status]}`}>
+                {STATUS_LABELS[audit.status]}
+              </span>
+              {audit.includesSdf && (
+                <span className="flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700">
+                  <Shield size={12} /> SDF
+                </span>
+              )}
+            </div>
+            <p className="mt-1 text-sm text-gray-500">
+              {audit.organization?.name} &middot; {audit.framework?.name} v{audit.framework?.version}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex gap-2">
+          {transitions.map((t) => (
+            <Button
+              key={t.to}
+              variant={t.variant}
+              size="sm"
+              onClick={() => setStatusModal(t)}
+            >
+              <t.icon size={14} className="mr-1" /> {t.label}
+            </Button>
+          ))}
+        </div>
+      </div>
+
+      {/* Tabs */}
+      <div className="border-b border-gray-200">
+        <nav className="flex gap-6">
+          {TABS.map((tab) => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id)}
+                className={`flex items-center gap-1.5 border-b-2 px-1 py-3 text-sm font-medium transition ${
+                  active
+                    ? 'border-primary-500 text-primary-600'
+                    : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700'
+                }`}
+              >
+                <Icon size={16} /> {tab.label}
+              </button>
+            );
+          })}
+        </nav>
+      </div>
+
+      {/* Tab Content */}
+      {activeTab === 'overview' && (
+        <OverviewTab audit={audit} progress={progress} pct={pct} totalControls={totalControls} completedControls={completedControls} sections={sections} assignees={assignees} onRemoveAssignee={handleRemoveAssignee} user={user} onRefresh={fetchAudit} />
+      )}
+      {activeTab === 'assessment' && (
+        <AssessmentTab sections={sections} selectedSection={selectedSection} onSelectSection={setSelectedSection} expandedControl={expandedControl} onToggleControl={setExpandedControl} audit={audit} user={user} />
+      )}
+      {activeTab === 'evidence' && <EvidenceTab responses={responses} />}
+      {activeTab === 'queries' && <QueriesTab />}
+      {activeTab === 'timeline' && <TimelineTab audit={audit} />}
+
+      {/* Status transition modal */}
+      <ConfirmModal
+        open={!!statusModal}
+        title={`${statusModal?.label}`}
+        message={`Change audit status to "${STATUS_LABELS[statusModal?.to]}"?`}
+        confirmLabel={statusModal?.label}
+        variant="primary"
+        loading={statusLoading}
+        onConfirm={handleStatusChange}
+        onCancel={() => setStatusModal(null)}
+      />
+    </div>
+  );
+}
+
+function OverviewTab({ audit, progress, pct, totalControls, completedControls, sections, assignees, onRemoveAssignee, user, onRefresh }) {
+  const byStatus = progress.byStatus || {};
+  const isPlatformAdmin = user?.isPlatformAdmin;
+
+  const donutSegments = Object.entries(RESPONSE_STATUS_LABELS).map(([key, label]) => ({
+    key,
+    label,
+    count: byStatus[key] || 0,
+    color: {
+      not_started: '#9ca3af',
+      in_progress: '#3b82f6',
+      compliant: '#22c55e',
+      partially_compliant: '#eab308',
+      non_compliant: '#ef4444',
+      not_applicable: '#d1d5db',
+    }[key],
+  }));
+
+  return (
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+      {/* Progress */}
+      <div className="rounded-lg border border-gray-200 bg-white p-6 lg:col-span-2">
+        <h3 className="text-sm font-semibold text-gray-700 uppercase">Progress</h3>
+        <div className="mt-4 flex items-center gap-8">
+          <div className="relative h-32 w-32">
+            <svg viewBox="0 0 36 36" className="h-full w-full -rotate-90">
+              <circle cx="18" cy="18" r="15.5" fill="none" stroke="#e5e7eb" strokeWidth="3" />
+              <circle
+                cx="18" cy="18" r="15.5" fill="none" stroke="#6366f1" strokeWidth="3"
+                strokeDasharray={`${pct} ${100 - pct}`}
+                strokeLinecap="round"
+              />
+            </svg>
+            <div className="absolute inset-0 flex flex-col items-center justify-center">
+              <span className="text-2xl font-bold text-gray-900">{pct}%</span>
+              <span className="text-xs text-gray-500">{completedControls}/{totalControls}</span>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-3">
+            {donutSegments.map((s) => (
+              <div key={s.key} className="flex items-center gap-1.5">
+                <span className="block h-3 w-3 rounded-full" style={{ backgroundColor: s.color }} />
+                <span className="text-xs text-gray-600">{s.label}: {s.count}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Section progress */}
+        <div className="mt-6 space-y-2">
+          {sections.map((sec) => {
+            const secPct = sec.total ? Math.round((sec.done / sec.total) * 100) : 0;
+            return (
+              <div key={sec.id} className="flex items-center gap-3">
+                <div className="w-36 truncate text-xs text-gray-600">Section</div>
+                <div className="flex-1">
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-gray-200">
+                    <div className="h-full rounded-full bg-primary-500 transition-all" style={{ width: `${secPct}%` }} />
+                  </div>
+                </div>
+                <span className="w-10 text-right text-xs text-gray-500">{secPct}%</span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Metadata + Assignees */}
+      <div className="space-y-6">
+        <div className="rounded-lg border border-gray-200 bg-white p-6">
+          <h3 className="text-sm font-semibold text-gray-700 uppercase">Details</h3>
+          <dl className="mt-3 space-y-2 text-sm">
+            <div className="flex justify-between">
+              <dt className="text-gray-500">Organization</dt>
+              <dd className="font-medium text-gray-900">{audit.organization?.name}</dd>
+            </div>
+            <div className="flex justify-between">
+              <dt className="text-gray-500">Framework</dt>
+              <dd className="font-medium text-gray-900">{audit.framework?.name} v{audit.framework?.version}</dd>
+            </div>
+            <div className="flex justify-between">
+              <dt className="text-gray-500">Created by</dt>
+              <dd className="font-medium text-gray-900">{audit.creator?.name || audit.creator?.email || '—'}</dd>
+            </div>
+            {audit.auditPeriodStart && (
+              <div className="flex justify-between">
+                <dt className="text-gray-500">Period</dt>
+                <dd className="font-medium text-gray-900">
+                  {new Date(audit.auditPeriodStart).toLocaleDateString()} – {new Date(audit.auditPeriodEnd).toLocaleDateString()}
+                </dd>
+              </div>
+            )}
+          </dl>
+        </div>
+
+        <div className="rounded-lg border border-gray-200 bg-white p-6">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-semibold text-gray-700 uppercase">Assignees</h3>
+            <Users size={16} className="text-gray-400" />
+          </div>
+          {assignees.length === 0 ? (
+            <p className="mt-3 text-sm text-gray-400">No assessors assigned</p>
+          ) : (
+            <ul className="mt-3 space-y-2">
+              {assignees.map((a) => (
+                <li key={a.id} className="flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-medium text-gray-900">{a.user?.name || a.user?.email}</p>
+                    <p className="text-xs text-gray-500 capitalize">{a.role?.replace('_', ' ')}</p>
+                  </div>
+                  {isPlatformAdmin && audit.status === 'draft' && (
+                    <button
+                      onClick={() => onRemoveAssignee(a.userId)}
+                      className="rounded p-1 text-gray-400 hover:bg-red-50 hover:text-red-500"
+                    >
+                      <X size={14} />
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function AssessmentTab({ sections, selectedSection, onSelectSection, expandedControl, onToggleControl, audit, user }) {
+  const currentControls = sections.find((s) => s.id === selectedSection)?.controls || [];
+
+  return (
+    <div className="flex gap-6">
+      {/* Sidebar */}
+      <div className="w-64 shrink-0 space-y-1">
+        <h3 className="mb-3 text-xs font-semibold uppercase text-gray-500">Sections</h3>
+        {sections.map((sec, i) => {
+          const secPct = sec.total ? Math.round((sec.done / sec.total) * 100) : 0;
+          const active = selectedSection === sec.id;
+          return (
+            <button
+              key={sec.id}
+              onClick={() => onSelectSection(sec.id)}
+              className={`flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm transition ${
+                active ? 'bg-primary-50 text-primary-700 font-medium' : 'text-gray-700 hover:bg-gray-50'
+              }`}
+            >
+              <span className="truncate">Section {i + 1}</span>
+              <span className={`ml-2 text-xs ${active ? 'text-primary-500' : 'text-gray-400'}`}>{secPct}%</span>
+            </button>
+          );
+        })}
+        {sections.length === 0 && <p className="text-sm text-gray-400">No sections</p>}
+      </div>
+
+      {/* Controls */}
+      <div className="flex-1 space-y-3">
+        {currentControls.length === 0 ? (
+          <div className="py-12 text-center text-gray-400">Select a section to view controls</div>
+        ) : (
+          currentControls.map((resp) => {
+            const ctrl = resp.control || {};
+            const expanded = expandedControl === resp.id;
+            const isLocked = resp.isLocked;
+
+            return (
+              <div key={resp.id} className="rounded-lg border border-gray-200 bg-white">
+                <button
+                  onClick={() => onToggleControl(expanded ? null : resp.id)}
+                  className="flex w-full items-center gap-3 px-4 py-3 text-left"
+                >
+                  {expanded ? <ChevronDown size={16} className="text-gray-400" /> : <ChevronRight size={16} className="text-gray-400" />}
+                  <span className="text-xs font-mono text-gray-500">{ctrl.controlRef}</span>
+                  <span className="flex-1 text-sm font-medium text-gray-900 truncate">{ctrl.title}</span>
+                  <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${RESPONSE_STATUS_COLORS[resp.status]}`}>
+                    {RESPONSE_STATUS_LABELS[resp.status]}
+                  </span>
+                  {resp.reviewStatus && (
+                    <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${REVIEW_STATUS_COLORS[resp.reviewStatus]}`}>
+                      {resp.reviewStatus}
+                    </span>
+                  )}
+                  {isLocked && <Lock size={14} className="text-amber-500" />}
+                </button>
+
+                {expanded && (
+                  <div className="border-t border-gray-100 px-4 py-4 space-y-4">
+                    {isLocked && (
+                      <div className="flex items-center gap-2 rounded bg-amber-50 px-3 py-2 text-sm text-amber-700">
+                        <Lock size={14} /> Locked — accepted by assessor
+                      </div>
+                    )}
+
+                    <div>
+                      <label className="text-xs font-medium text-gray-500 uppercase">Status</label>
+                      <select
+                        value={resp.status}
+                        disabled={isLocked || audit.status === 'closed'}
+                        className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm disabled:bg-gray-50 disabled:text-gray-400"
+                      >
+                        {Object.entries(RESPONSE_STATUS_LABELS).map(([k, v]) => (
+                          <option key={k} value={k}>{v}</option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="text-xs font-medium text-gray-500 uppercase">Notes</label>
+                      <textarea
+                        defaultValue={resp.notes || ''}
+                        disabled={isLocked || audit.status === 'closed'}
+                        rows={3}
+                        className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm disabled:bg-gray-50"
+                        placeholder="Add compliance notes..."
+                      />
+                    </div>
+
+                    <div>
+                      <label className="text-xs font-medium text-gray-500 uppercase">Evidence</label>
+                      <div className="mt-1 flex items-center gap-2">
+                        <button
+                          disabled={isLocked || audit.status === 'closed'}
+                          className="flex items-center gap-1.5 rounded-lg border border-dashed border-gray-300 px-3 py-2 text-sm text-gray-500 hover:border-primary-400 hover:text-primary-600 disabled:opacity-50"
+                        >
+                          <Upload size={14} /> Upload Evidence
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })
+        )}
+      </div>
+    </div>
+  );
+}
+
+function EvidenceTab({ responses }) {
+  const allEvidence = responses.flatMap((r) =>
+    (r.evidence || []).map((e) => ({ ...e, controlRef: r.control?.controlRef, controlTitle: r.control?.title }))
+  );
+
+  if (allEvidence.length === 0) {
+    return <div className="py-12 text-center text-gray-400">No evidence uploaded yet</div>;
+  }
+
+  return (
+    <div className="overflow-hidden rounded-lg border border-gray-200">
+      <table className="min-w-full divide-y divide-gray-200">
+        <thead className="bg-gray-50">
+          <tr>
+            <th className="px-4 py-3 text-left text-xs font-medium uppercase text-gray-500">File</th>
+            <th className="px-4 py-3 text-left text-xs font-medium uppercase text-gray-500">Control</th>
+            <th className="px-4 py-3 text-left text-xs font-medium uppercase text-gray-500">Type</th>
+            <th className="px-4 py-3 text-left text-xs font-medium uppercase text-gray-500">Size</th>
+            <th className="px-4 py-3 text-left text-xs font-medium uppercase text-gray-500">Uploaded</th>
+            <th className="px-4 py-3 text-right text-xs font-medium uppercase text-gray-500">Actions</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-gray-200 bg-white">
+          {allEvidence.map((e) => (
+            <tr key={e.id} className="hover:bg-gray-50">
+              <td className="px-4 py-3 text-sm font-medium text-gray-900">{e.fileName}</td>
+              <td className="px-4 py-3 text-sm text-gray-600">{e.controlRef} — {e.controlTitle}</td>
+              <td className="px-4 py-3 text-sm text-gray-500">{e.mimeType}</td>
+              <td className="px-4 py-3 text-sm text-gray-500">{(e.fileSize / 1024).toFixed(1)} KB</td>
+              <td className="px-4 py-3 text-sm text-gray-500">{new Date(e.createdAt).toLocaleDateString()}</td>
+              <td className="px-4 py-3">
+                <div className="flex justify-end gap-1">
+                  <button className="rounded p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600" title="Preview">
+                    <Eye size={16} />
+                  </button>
+                  <button className="rounded p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600" title="Download">
+                    <Download size={16} />
+                  </button>
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function QueriesTab() {
+  return (
+    <div className="py-12 text-center text-gray-400">
+      <MessageSquare size={48} className="mx-auto mb-3 text-gray-300" />
+      <p>Formal queries will be available in Epic 6</p>
+    </div>
+  );
+}
+
+function TimelineTab({ audit }) {
+  const events = audit.events || [];
+
+  if (events.length === 0) {
+    return <div className="py-12 text-center text-gray-400">No activity yet</div>;
+  }
+
+  return (
+    <div className="max-w-2xl">
+      <ol className="relative border-l border-gray-200 ml-3">
+        {events.map((event) => (
+          <li key={event.id} className="mb-6 ml-6">
+            <span className="absolute -left-2.5 flex h-5 w-5 items-center justify-center rounded-full bg-primary-100">
+              <Clock size={12} className="text-primary-600" />
+            </span>
+            <div className="rounded-lg border border-gray-200 bg-white p-4">
+              <div className="flex items-center justify-between">
+                <h4 className="text-sm font-medium text-gray-900 capitalize">
+                  {event.eventType?.replace(/_/g, ' ')}
+                </h4>
+                <time className="text-xs text-gray-400">
+                  {new Date(event.createdAt).toLocaleString()}
+                </time>
+              </div>
+              {event.description && (
+                <p className="mt-1 text-sm text-gray-600">{event.description}</p>
+              )}
+              {event.creator && (
+                <p className="mt-1 text-xs text-gray-400">by {event.creator.name || event.creator.email}</p>
+              )}
+            </div>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
