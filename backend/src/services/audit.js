@@ -4,6 +4,7 @@ import AuditAssignee from '../models/AuditAssignee.js';
 import AuditResponse from '../models/AuditResponse.js';
 import AuditEvent from '../models/AuditEvent.js';
 import AuditSectionDelegate from '../models/AuditSectionDelegate.js';
+import AuditSignoff from '../models/AuditSignoff.js';
 import Framework from '../models/Framework.js';
 import FrameworkSection from '../models/FrameworkSection.js';
 import FrameworkControl from '../models/FrameworkControl.js';
@@ -254,6 +255,24 @@ export async function updateAuditStatus(auditId, tenantId, newStatus, userId) {
       const notAccepted = (audit.responses || []).some((r) => r.reviewStatus !== 'accepted');
       if (notAccepted) {
         throw Object.assign(new Error('All responses must be accepted before completing'), { statusCode: 409 });
+      }
+    }
+
+    // completed → closed: requires both assessor and org_admin sign-offs
+    if (audit.status === 'completed' && newStatus === 'closed') {
+      const signoffs = await AuditSignoff.findAll({
+        where: { auditId, otpVerified: true },
+        transaction,
+      });
+      const signedRoles = new Set(signoffs.map((s) => s.role));
+      const missing = [];
+      if (!signedRoles.has('assessor')) missing.push('assessor');
+      if (!signedRoles.has('org_admin')) missing.push('org_admin');
+      if (missing.length) {
+        throw Object.assign(
+          new Error(`Cannot close audit — missing sign-offs: ${missing.join(', ')}`),
+          { statusCode: 409, code: 'SIGNOFF_REQUIRED', missingSignoffs: missing },
+        );
       }
     }
 
