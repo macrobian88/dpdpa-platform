@@ -1,0 +1,33 @@
+import api from './axios.js';
+
+/**
+ * @param {object} [params] - { search, industry, is_sdf, status, parent_id, page, limit }
+ * @returns {Promise<import('axios').AxiosResponse<{data: Array, meta: object}>>}
+ */
+export const listOrganizations = (params) => api.get('/organizations', { params });
+
+/**
+ * @param {string} id
+ * @returns {Promise<import('axios').AxiosResponse<{data: object}>>}
+ */
+export const getOrganization = (id) => api.get(`/organizations/${id}`);
+
+/**
+ * @param {object} payload
+ * @returns {Promise<import('axios').AxiosResponse<{data: object}>>}
+ */
+export const createOrganization = (payload) => api.post('/organizations', payload);
+
+/**
+ * @param {string} id
+ * @param {object} payload
+ * @returns {Promise<import('axios').AxiosResponse<{data: object}>>}
+ */
+export const updateOrganization = (id, payload) => api.patch(`/organizations/${id}`, payload);
+
+/**
+ * @param {string} id
+ * @param {{ isSdf: boolean, sdfEffectiveDate?: string }} payload
+ * @returns {Promise<import('axios').AxiosResponse<{data: object}>>}
+ */
+export const toggleSdf = (id, payload) => api.patch(`/organizations/${id}/sdf`, payload);

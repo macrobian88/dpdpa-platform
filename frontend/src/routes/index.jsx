@@ -5,7 +5,9 @@ import ProtectedRoute from './ProtectedRoute.jsx';
 
 import LoginPage from '../pages/auth/LoginPage.jsx';
 import DashboardPage from '../pages/dashboard/DashboardPage.jsx';
-import OrganizationsPage from '../pages/organizations/OrganizationsPage.jsx';
+import OrganizationsListPage from '../pages/organizations/OrganizationsListPage.jsx';
+import CreateOrganizationPage from '../pages/organizations/CreateOrganizationPage.jsx';
+import OrgDetailPage from '../pages/organizations/OrgDetailPage.jsx';
 import FrameworksPage from '../pages/frameworks/FrameworksPage.jsx';
 import AuditsPage from '../pages/audits/AuditsPage.jsx';
 import QueriesPage from '../pages/queries/QueriesPage.jsx';
@@ -67,12 +69,28 @@ export default function AppRoutes() {
           }
         />
 
-        {/* Platform-level routes */}
+        {/* Organization management */}
         <Route
-          path="organizations/*"
+          path="organizations"
           element={
             <ProtectedRoute resource="organizations" action="read">
-              <OrganizationsPage />
+              <OrganizationsListPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="organizations/new"
+          element={
+            <ProtectedRoute resource="organizations" action="manage">
+              <CreateOrganizationPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="organizations/:id"
+          element={
+            <ProtectedRoute resource="organizations" action="read">
+              <OrgDetailPage />
             </ProtectedRoute>
           }
         />
