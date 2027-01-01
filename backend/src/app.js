@@ -31,6 +31,7 @@ import queryTemplateRoutes from './routes/queryTemplates.js';
 import dashboardRoutes from './routes/dashboard.js';
 import auditReportRoutes from './routes/auditReport.js';
 import { auditGapRouter, remediationRouter } from './routes/gapAnalysis.js';
+import comparisonReportRoutes from './routes/comparisonReports.js';
 
 const app = express();
 
@@ -99,6 +100,7 @@ app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/audits', auditReportRoutes);
 app.use('/api/audits', auditGapRouter);
 app.use('/api/remediation', remediationRouter);
+app.use('/api/reports', comparisonReportRoutes);
 
 // ---------------------------------------------------------------------------
 // 404 catch-all
