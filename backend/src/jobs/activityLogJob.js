@@ -1,11 +1,13 @@
 import logger from '../utils/logger.js';
+import outboxProcessor from './outboxProcessor.js';
 
 /**
- * BullMQ processor for asynchronous activity log writes.
- * Decouples audit logging from the request lifecycle.
- * @param {import('bullmq').Job} job - Job containing audit context
+ * BullMQ processor for the activity-log queue.
+ * Delegates to the transactional outbox processor which claims pending events
+ * via FOR UPDATE SKIP LOCKED and writes to activity_logs idempotently.
+ * @param {import('bullmq').Job} job
  */
 export default async function activityLogProcessor(job) {
-  logger.debug(`Logging activity: ${job.data.method} ${job.data.path}`);
-  // TODO: Write to activity_logs table via platform audit connection
+  logger.debug('Activity log processor triggered — delegating to outbox');
+  await outboxProcessor(job);
 }

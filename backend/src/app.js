@@ -33,6 +33,7 @@ import auditReportRoutes from './routes/auditReport.js';
 import { auditGapRouter, remediationRouter } from './routes/gapAnalysis.js';
 import comparisonReportRoutes from './routes/comparisonReports.js';
 import scheduledReportRoutes from './routes/scheduledReports.js';
+import activityLogRoutes from './routes/activityLogs.js';
 
 const app = express();
 
@@ -103,6 +104,7 @@ app.use('/api/audits', auditGapRouter);
 app.use('/api/remediation', remediationRouter);
 app.use('/api/reports', comparisonReportRoutes);
 app.use('/api/scheduled-reports', scheduledReportRoutes);
+app.use('/api/activity-logs', activityLogRoutes);
 
 // ---------------------------------------------------------------------------
 // 404 catch-all

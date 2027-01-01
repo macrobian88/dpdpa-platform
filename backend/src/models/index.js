@@ -30,6 +30,8 @@ import TenantQueryTemplate from './TenantQueryTemplate.js';
 import NotificationPreference from './NotificationPreference.js';
 import RemediationItem from './RemediationItem.js';
 import ScheduledReport from './ScheduledReport.js';
+import OutboxEvent from './OutboxEvent.js';
+import ActivityLog from './ActivityLog.js';
 
 const models = {
   User,
@@ -63,6 +65,8 @@ const models = {
   NotificationPreference,
   RemediationItem,
   ScheduledReport,
+  OutboxEvent,
+  ActivityLog,
 };
 
 Object.values(models).forEach((model) => {

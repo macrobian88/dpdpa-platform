@@ -50,6 +50,7 @@ export const QUEUES = {
   AUDIT_SCHEDULE: 'audit-schedule',
   NOTIFICATION_DIGEST: 'notification-digest',
   SCHEDULED_REPORT: 'scheduled-report',
+  OUTBOX: 'outbox',
 };
 
 /** Notification type constants */
