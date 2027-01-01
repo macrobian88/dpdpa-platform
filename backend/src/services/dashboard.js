@@ -10,6 +10,7 @@ import Query from '../models/Query.js';
 import FrameworkControl from '../models/FrameworkControl.js';
 import FrameworkSection from '../models/FrameworkSection.js';
 import User from '../models/User.js';
+import RemediationItem from '../models/RemediationItem.js';
 
 const CACHE_TTL = 300; // 5 minutes
 
@@ -180,6 +181,18 @@ export async function getPlatformAdminDashboard() {
       createdAt: e.createdAt,
     }));
 
+    const remCounts = { open: 0, in_progress: 0, resolved: 0, deferred: 0, total: 0 };
+    for (const tid of tenantIds) {
+      const items = await withTenantTransaction(tid, async (transaction) => {
+        return RemediationItem.findAll({
+          where: { tenantId: tid },
+          attributes: ['status'],
+          transaction,
+        });
+      });
+      for (const item of items) { remCounts[item.status]++; remCounts.total++; }
+    }
+
     return {
       totalOrgs,
       activeOrgs,
@@ -192,6 +205,7 @@ export async function getPlatformAdminDashboard() {
       complianceTrend: quarters,
       orgsByComplianceTier: orgsByTier,
       recentActivity,
+      remediationProgress: remCounts,
     };
   });
 }
@@ -429,6 +443,14 @@ export async function getOrgDashboard(tenantId, orgId) {
         .reverse()
         .map((a) => ({ auditTitle: a.title, score: a.complianceScore, date: a.createdAt }));
 
+      const remItems = await RemediationItem.findAll({
+        where: { tenantId },
+        attributes: ['status'],
+        transaction,
+      });
+      const remediationProgress = { open: 0, in_progress: 0, resolved: 0, deferred: 0, total: remItems.length };
+      for (const item of remItems) remediationProgress[item.status]++;
+
       return {
         orgAudits: orgAudits.slice(0, 20),
         complianceScoreBySection,
@@ -437,6 +459,7 @@ export async function getOrgDashboard(tenantId, orgId) {
         pendingResponsesCount,
         subOrgsSummary,
         complianceTrend,
+        remediationProgress,
       };
     });
   });

@@ -27,6 +27,7 @@ AuditResponse.associate = (models) => {
   AuditResponse.belongsTo(models.User, { foreignKey: 'reviewedBy', as: 'reviewer' });
   AuditResponse.hasMany(models.AuditResponseAnswer, { foreignKey: 'auditResponseId', as: 'answers' });
   AuditResponse.hasMany(models.AuditEvidence, { foreignKey: 'auditResponseId', as: 'evidence' });
+  AuditResponse.hasMany(models.RemediationItem, { foreignKey: 'auditResponseId', as: 'remediationItems' });
 };
 
 export default AuditResponse;
