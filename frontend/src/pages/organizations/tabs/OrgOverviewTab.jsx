@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Save, Shield } from 'lucide-react';
+import { Save, Shield, Ban, RotateCcw } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { updateOrganization, toggleSdf } from '../../../api/organizations.js';
+import { updateOrganization, toggleSdf, reactivateOrg } from '../../../api/organizations.js';
 import { useAuth } from '../../../hooks/useAuth.js';
 import Button from '../../../components/Button.jsx';
 import ConfirmModal from '../../../components/ConfirmModal.jsx';
+import SuspendOrgModal from '../SuspendOrgModal.jsx';
 
 const SIZE_LABELS = { micro: 'Micro', small: 'Small', medium: 'Medium', large: 'Large', enterprise: 'Enterprise' };
 const STATUS_COLORS = {
@@ -24,6 +25,9 @@ export default function OrgOverviewTab({ org, onUpdate }) {
   const [sdfModal, setSdfModal] = useState(false);
   const [sdfSaving, setSdfSaving] = useState(false);
   const [sdfDate, setSdfDate] = useState('');
+  const [suspendModal, setSuspendModal] = useState(false);
+  const [reactivateModal, setReactivateModal] = useState(false);
+  const [reactivating, setReactivating] = useState(false);
   const [form, setForm] = useState({
     name: org.name || '',
     industry: org.industry || '',
@@ -79,6 +83,20 @@ export default function OrgOverviewTab({ org, onUpdate }) {
     }
   };
 
+  const handleReactivate = async () => {
+    setReactivating(true);
+    try {
+      await reactivateOrg(org.id);
+      toast.success(`${org.name} has been reactivated`);
+      setReactivateModal(false);
+      onUpdate();
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Failed to reactivate organization');
+    } finally {
+      setReactivating(false);
+    }
+  };
+
   const Field = ({ label, value }) => (
     <div>
       <dt className="text-sm font-medium text-gray-500">{label}</dt>
@@ -119,6 +137,18 @@ export default function OrgOverviewTab({ org, onUpdate }) {
         <div className="flex items-center justify-between">
           <h3 className="text-base font-semibold text-gray-900">Organization Details</h3>
           <div className="flex gap-2">
+            {isPlatformAdmin && org.status === 'active' && (
+              <Button size="sm" variant="danger" onClick={() => setSuspendModal(true)}>
+                <Ban size={14} className="mr-1" />
+                Suspend
+              </Button>
+            )}
+            {isPlatformAdmin && org.status === 'suspended' && (
+              <Button size="sm" variant="primary" onClick={() => setReactivateModal(true)}>
+                <RotateCcw size={14} className="mr-1" />
+                Reactivate
+              </Button>
+            )}
             {isPlatformAdmin && (
               <Button size="sm" variant={org.isSdf ? 'danger' : 'primary'} onClick={() => { setSdfDate(''); setSdfModal(true); }}>
                 <Shield size={14} className="mr-1" />
@@ -205,6 +235,26 @@ export default function OrgOverviewTab({ org, onUpdate }) {
           </div>
         </div>
       )}
+
+      {/* Suspend modal */}
+      <SuspendOrgModal
+        open={suspendModal}
+        org={org}
+        onClose={() => setSuspendModal(false)}
+        onDone={() => { setSuspendModal(false); onUpdate(); }}
+      />
+
+      {/* Reactivate confirmation modal */}
+      <ConfirmModal
+        open={reactivateModal}
+        title="Reactivate Organization"
+        message={`Reactivating "${org.name}" will restore access for all members${(org.subOrgCount ?? 0) > 0 ? ` and ${org.subOrgCount} sub-organization${org.subOrgCount > 1 ? 's' : ''}` : ''}. Paused audits will be resumed and frozen queries will restart their SLA timers.`}
+        confirmLabel="Reactivate"
+        variant="primary"
+        loading={reactivating}
+        onConfirm={handleReactivate}
+        onCancel={() => setReactivateModal(false)}
+      />
     </div>
   );
 }

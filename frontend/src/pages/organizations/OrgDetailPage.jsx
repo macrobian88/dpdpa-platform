@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Building2 } from 'lucide-react';
+import { ArrowLeft, Building2, AlertTriangle } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { getOrganization } from '../../api/organizations.js';
 import OrgOverviewTab from './tabs/OrgOverviewTab.jsx';
@@ -75,6 +75,24 @@ export default function OrgDetailPage() {
           </p>
         </div>
       </div>
+
+      {/* Suspension banner */}
+      {org.status === 'suspended' && (
+        <div className="flex items-start gap-3 rounded-lg border border-red-200 bg-red-50 p-4">
+          <AlertTriangle size={20} className="mt-0.5 shrink-0 text-red-600" />
+          <div>
+            <p className="text-sm font-semibold text-red-800">This organization is suspended</p>
+            {org.suspendedReason && (
+              <p className="mt-0.5 text-sm text-red-700">Reason: {org.suspendedReason}</p>
+            )}
+            {org.suspendedAt && (
+              <p className="mt-0.5 text-xs text-red-600">
+                Suspended on {new Date(org.suspendedAt).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Tabs */}
       <div className="border-b border-gray-200">

@@ -45,3 +45,16 @@ export const listSubOrgs = (parentId, params) => api.get(`/organizations/${paren
  * @returns {Promise<import('axios').AxiosResponse<{data: object}>>}
  */
 export const createSubOrg = (parentId, payload) => api.post(`/organizations/${parentId}/sub-orgs`, payload);
+
+/**
+ * @param {string} id
+ * @param {{ reason: string }} payload
+ * @returns {Promise<import('axios').AxiosResponse<{data: object, meta: object}>>}
+ */
+export const suspendOrg = (id, payload) => api.patch(`/organizations/${id}/suspend`, payload);
+
+/**
+ * @param {string} id
+ * @returns {Promise<import('axios').AxiosResponse<{data: object, meta: object}>>}
+ */
+export const reactivateOrg = (id) => api.patch(`/organizations/${id}/reactivate`);
