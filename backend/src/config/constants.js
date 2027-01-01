@@ -48,7 +48,25 @@ export const QUEUES = {
   VIRUS_SCAN: 'virus-scan',
   ORG_EXPORT: 'org-export',
   AUDIT_SCHEDULE: 'audit-schedule',
+  NOTIFICATION_DIGEST: 'notification-digest',
 };
+
+/** Notification type constants */
+export const NOTIFICATION_TYPES = [
+  'query_raised',
+  'query_response',
+  'query_escalated',
+  'query_closed',
+  'audit_status_changed',
+  'audit_created',
+  'sdf_changed',
+  'user_invited',
+  'response_rejected',
+  'signoff_requested',
+  'recurring_audit_created',
+  'org_suspended',
+  'org_reactivated',
+];
 
 /** File upload limits */
 export const UPLOAD = {

@@ -1,7 +1,8 @@
 import { Op } from 'sequelize';
 import { withTenantTransaction } from '../services/tenantContext.js';
 import Notification from '../models/Notification.js';
-import { PAGINATION } from '../config/constants.js';
+import NotificationPreference from '../models/NotificationPreference.js';
+import { PAGINATION, NOTIFICATION_TYPES } from '../config/constants.js';
 
 /**
  * GET /api/notifications — list notifications for current user
@@ -99,6 +100,65 @@ export async function unreadCountHandler(req, res, next) {
       });
     });
     res.json({ data: { count } });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * GET /api/notifications/preferences — get current user's notification preferences
+ * @param {import('express').Request} req
+ * @param {import('express').Response} res
+ * @param {import('express').NextFunction} next
+ */
+export async function getPreferencesHandler(req, res, next) {
+  try {
+    const prefs = await NotificationPreference.findAll({
+      where: { userId: req.user.id },
+      order: [['notificationType', 'ASC']],
+    });
+
+    const prefMap = {};
+    for (const p of prefs) {
+      prefMap[p.notificationType] = {
+        emailEnabled: p.emailEnabled,
+        emailFrequency: p.emailFrequency,
+      };
+    }
+
+    const result = NOTIFICATION_TYPES.map((type) => ({
+      notificationType: type,
+      emailEnabled: prefMap[type]?.emailEnabled ?? true,
+      emailFrequency: prefMap[type]?.emailFrequency ?? 'immediate',
+    }));
+
+    res.json({ data: result });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * PATCH /api/notifications/preferences — update preferences
+ * Body: { preferences: [{ notificationType, emailEnabled, emailFrequency }] }
+ * @param {import('express').Request} req
+ * @param {import('express').Response} res
+ * @param {import('express').NextFunction} next
+ */
+export async function updatePreferencesHandler(req, res, next) {
+  try {
+    const { preferences } = req.body;
+
+    for (const pref of preferences) {
+      await NotificationPreference.upsert({
+        userId: req.user.id,
+        notificationType: pref.notificationType,
+        emailEnabled: pref.emailEnabled ?? true,
+        emailFrequency: pref.emailFrequency ?? 'immediate',
+      });
+    }
+
+    res.json({ data: { success: true } });
   } catch (err) {
     next(err);
   }
