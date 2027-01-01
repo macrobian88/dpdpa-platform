@@ -139,16 +139,17 @@ export function generateAccessToken(userId) {
  * @param {string} userId
  * @param {string} ipAddress
  * @param {object|null} deviceInfo
- * @returns {Promise<string>} The plain-text refresh token
+ * @returns {Promise<{token: string, id: string}>} The plain-text token and its record ID
  */
 export async function createRefreshToken(userId, ipAddress, deviceInfo = null) {
   const token = crypto.randomBytes(40).toString('hex');
   const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
   const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
 
-  await sequelize.query(
+  const [row] = await sequelize.query(
     `INSERT INTO refresh_tokens (id, user_id, token_hash, expires_at, device_info, ip_address)
-     VALUES (gen_random_uuid(), :userId, :tokenHash, :expiresAt, :deviceInfo, :ipAddress)`,
+     VALUES (gen_random_uuid(), :userId, :tokenHash, :expiresAt, :deviceInfo, :ipAddress)
+     RETURNING id`,
     {
       replacements: {
         userId,
@@ -157,10 +158,11 @@ export async function createRefreshToken(userId, ipAddress, deviceInfo = null) {
         deviceInfo: deviceInfo ? JSON.stringify(deviceInfo) : null,
         ipAddress,
       },
+      type: QueryTypes.SELECT,
     }
   );
 
-  return token;
+  return { token, id: row.id };
 }
 
 /**
@@ -192,7 +194,7 @@ export async function rotateRefreshToken(token, ipAddress) {
   );
 
   const accessToken = generateAccessToken(record.user_id);
-  const refreshToken = await createRefreshToken(record.user_id, ipAddress);
+  const { token: refreshToken } = await createRefreshToken(record.user_id, ipAddress);
 
   return { accessToken, refreshToken, userId: record.user_id };
 }

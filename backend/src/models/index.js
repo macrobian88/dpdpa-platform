@@ -3,12 +3,16 @@ import User from './User.js';
 import UserMembership from './UserMembership.js';
 import OtpToken from './OtpToken.js';
 import RefreshToken from './RefreshToken.js';
+import UserSession from './UserSession.js';
+import AuthEvent from './AuthEvent.js';
 
 const models = {
   User,
   UserMembership,
   OtpToken,
   RefreshToken,
+  UserSession,
+  AuthEvent,
 };
 
 Object.values(models).forEach((model) => {
