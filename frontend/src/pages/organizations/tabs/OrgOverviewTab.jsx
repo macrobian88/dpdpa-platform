@@ -7,6 +7,7 @@ import Button from '../../../components/Button.jsx';
 import ConfirmModal from '../../../components/ConfirmModal.jsx';
 import SuspendOrgModal from '../SuspendOrgModal.jsx';
 import DeleteOrgModal from '../DeleteOrgModal.jsx';
+import SdfDecisionModal from '../SdfDecisionModal.jsx';
 
 const SIZE_LABELS = { micro: 'Micro', small: 'Small', medium: 'Medium', large: 'Large', enterprise: 'Enterprise' };
 const STATUS_COLORS = {
@@ -31,6 +32,7 @@ export default function OrgOverviewTab({ org, onUpdate, onDelete }) {
   const [reactivateModal, setReactivateModal] = useState(false);
   const [reactivating, setReactivating] = useState(false);
   const [deleteModal, setDeleteModal] = useState(false);
+  const [sdfDecisionModal, setSdfDecisionModal] = useState(null);
   const isDeleted = org.status === 'deleted';
   const [form, setForm] = useState({
     name: org.name || '',
@@ -73,13 +75,20 @@ export default function OrgOverviewTab({ org, onUpdate, onDelete }) {
   const handleSdfToggle = async () => {
     setSdfSaving(true);
     try {
-      await toggleSdf(org.id, {
+      const { data } = await toggleSdf(org.id, {
         isSdf: !org.isSdf,
         sdfEffectiveDate: !org.isSdf ? (sdfDate || new Date().toISOString().slice(0, 10)) : null,
       });
-      toast.success(org.isSdf ? 'SDF status removed' : 'SDF status enabled');
       setSdfModal(false);
-      onUpdate();
+
+      if (data.sdfDecisionRequired && data.activeAudits?.length) {
+        toast.success('SDF status enabled');
+        onUpdate();
+        setSdfDecisionModal(data.activeAudits);
+      } else {
+        toast.success(org.isSdf ? 'SDF status removed' : 'SDF status enabled');
+        onUpdate();
+      }
     } catch (err) {
       toast.error(err.response?.data?.error || 'Failed to toggle SDF');
     } finally {
@@ -274,6 +283,14 @@ export default function OrgOverviewTab({ org, onUpdate, onDelete }) {
         org={org}
         onClose={() => setDeleteModal(false)}
         onDone={() => { setDeleteModal(false); onDelete ? onDelete() : onUpdate(); }}
+      />
+
+      {/* SDF decision modal for active audits */}
+      <SdfDecisionModal
+        open={!!sdfDecisionModal}
+        audits={sdfDecisionModal || []}
+        onClose={() => setSdfDecisionModal(null)}
+        onDone={() => { setSdfDecisionModal(null); onUpdate(); }}
       />
     </div>
   );

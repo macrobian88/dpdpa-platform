@@ -17,3 +17,6 @@ export const addAssignee = (id, payload) => api.post(`/audits/${id}/assignees`, 
 
 /** @param {string} id @param {string} userId */
 export const removeAssignee = (id, userId) => api.delete(`/audits/${id}/assignees/${userId}`);
+
+/** @param {string} id */
+export const applySdf = (id) => api.post(`/audits/${id}/apply-sdf`);
