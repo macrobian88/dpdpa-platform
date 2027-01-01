@@ -23,6 +23,7 @@ import ProfilePage from '../pages/settings/ProfilePage.jsx';
 import ActivityLogsPage from '../pages/activity-logs/ActivityLogsPage.jsx';
 import QueryTemplatesPage from '../pages/settings/QueryTemplatesPage.jsx';
 import NotificationPreferencesPage from '../pages/settings/NotificationPreferencesPage.jsx';
+import CompareReportsPage from '../pages/reports/CompareReportsPage.jsx';
 
 /**
  * Application route definitions with per-org role-based guards.
@@ -178,6 +179,16 @@ export default function AppRoutes() {
 
         {/* Notifications */}
         <Route path="notifications" element={<NotificationsPage />} />
+
+        {/* Comparison reports (any authenticated user, backend handles auth per audit/org) */}
+        <Route
+          path="reports/compare"
+          element={
+            <ProtectedRoute resource="reports" action="read">
+              <CompareReportsPage />
+            </ProtectedRoute>
+          }
+        />
 
         {/* Legacy non-org-scoped fallbacks */}
         <Route
