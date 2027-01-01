@@ -11,12 +11,20 @@ import {
   listOrgsQuerySchema,
 } from '../validators/organizations.js';
 import {
+  createSubOrgSchema,
+  listSubOrgsQuerySchema,
+} from '../validators/subOrgs.js';
+import {
   createOrgHandler,
   listOrgsHandler,
   getOrgHandler,
   updateOrgHandler,
   toggleSdfHandler,
 } from '../controllers/organizations.js';
+import {
+  createSubOrgHandler,
+  listSubOrgsHandler,
+} from '../controllers/subOrgs.js';
 
 const router = Router();
 
@@ -61,6 +69,26 @@ router.patch(
   csrfProtect,
   validate(toggleSdfSchema),
   toggleSdfHandler,
+);
+
+// Sub-org routes
+router.post(
+  '/:parentId/sub-orgs',
+  auth,
+  resolveOrg('parentId'),
+  authorize('platform_admin', 'org_admin'),
+  csrfProtect,
+  validate(createSubOrgSchema),
+  createSubOrgHandler,
+);
+
+router.get(
+  '/:parentId/sub-orgs',
+  auth,
+  resolveOrg('parentId'),
+  authorize('platform_admin', 'org_admin', 'org_executive_rw', 'org_executive_ro', 'assessment_executive'),
+  validate(listSubOrgsQuerySchema, 'query'),
+  listSubOrgsHandler,
 );
 
 export default router;
