@@ -58,3 +58,9 @@ export const suspendOrg = (id, payload) => api.patch(`/organizations/${id}/suspe
  * @returns {Promise<import('axios').AxiosResponse<{data: object, meta: object}>>}
  */
 export const reactivateOrg = (id) => api.patch(`/organizations/${id}/reactivate`);
+
+/**
+ * @param {string} id
+ * @returns {Promise<import('axios').AxiosResponse<{data: object, meta: object}>>}
+ */
+export const deleteOrg = (id) => api.delete(`/organizations/${id}`);

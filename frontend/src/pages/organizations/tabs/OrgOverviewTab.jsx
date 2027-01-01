@@ -1,23 +1,25 @@
 import { useState } from 'react';
-import { Save, Shield, Ban, RotateCcw } from 'lucide-react';
+import { Save, Shield, Ban, RotateCcw, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { updateOrganization, toggleSdf, reactivateOrg } from '../../../api/organizations.js';
 import { useAuth } from '../../../hooks/useAuth.js';
 import Button from '../../../components/Button.jsx';
 import ConfirmModal from '../../../components/ConfirmModal.jsx';
 import SuspendOrgModal from '../SuspendOrgModal.jsx';
+import DeleteOrgModal from '../DeleteOrgModal.jsx';
 
 const SIZE_LABELS = { micro: 'Micro', small: 'Small', medium: 'Medium', large: 'Large', enterprise: 'Enterprise' };
 const STATUS_COLORS = {
   active: 'bg-green-100 text-green-800',
   suspended: 'bg-red-100 text-red-800',
   inactive: 'bg-gray-100 text-gray-600',
+  deleted: 'bg-gray-200 text-gray-500',
 };
 
 /**
- * @param {{ org: object, onUpdate: () => void }} props
+ * @param {{ org: object, onUpdate: () => void, onDelete?: () => void }} props
  */
-export default function OrgOverviewTab({ org, onUpdate }) {
+export default function OrgOverviewTab({ org, onUpdate, onDelete }) {
   const { user } = useAuth();
   const isPlatformAdmin = user?.isPlatformAdmin;
   const [editing, setEditing] = useState(false);
@@ -28,6 +30,8 @@ export default function OrgOverviewTab({ org, onUpdate }) {
   const [suspendModal, setSuspendModal] = useState(false);
   const [reactivateModal, setReactivateModal] = useState(false);
   const [reactivating, setReactivating] = useState(false);
+  const [deleteModal, setDeleteModal] = useState(false);
+  const isDeleted = org.status === 'deleted';
   const [form, setForm] = useState({
     name: org.name || '',
     industry: org.industry || '',
@@ -136,36 +140,44 @@ export default function OrgOverviewTab({ org, onUpdate }) {
       <div className="rounded-lg border border-gray-200 bg-white p-6">
         <div className="flex items-center justify-between">
           <h3 className="text-base font-semibold text-gray-900">Organization Details</h3>
-          <div className="flex gap-2">
-            {isPlatformAdmin && org.status === 'active' && (
-              <Button size="sm" variant="danger" onClick={() => setSuspendModal(true)}>
-                <Ban size={14} className="mr-1" />
-                Suspend
-              </Button>
-            )}
-            {isPlatformAdmin && org.status === 'suspended' && (
-              <Button size="sm" variant="primary" onClick={() => setReactivateModal(true)}>
-                <RotateCcw size={14} className="mr-1" />
-                Reactivate
-              </Button>
-            )}
-            {isPlatformAdmin && (
-              <Button size="sm" variant={org.isSdf ? 'danger' : 'primary'} onClick={() => { setSdfDate(''); setSdfModal(true); }}>
-                <Shield size={14} className="mr-1" />
-                {org.isSdf ? 'Remove SDF' : 'Enable SDF'}
-              </Button>
-            )}
-            {!editing ? (
-              <Button size="sm" variant="secondary" onClick={() => setEditing(true)}>Edit</Button>
-            ) : (
-              <>
-                <Button size="sm" variant="secondary" onClick={() => setEditing(false)}>Cancel</Button>
-                <Button size="sm" onClick={handleSave} disabled={saving}>
-                  <Save size={14} className="mr-1" />{saving ? 'Saving...' : 'Save'}
+          {!isDeleted && (
+            <div className="flex gap-2">
+              {isPlatformAdmin && org.status === 'active' && (
+                <Button size="sm" variant="danger" onClick={() => setSuspendModal(true)}>
+                  <Ban size={14} className="mr-1" />
+                  Suspend
                 </Button>
-              </>
-            )}
-          </div>
+              )}
+              {isPlatformAdmin && org.status === 'suspended' && (
+                <Button size="sm" variant="primary" onClick={() => setReactivateModal(true)}>
+                  <RotateCcw size={14} className="mr-1" />
+                  Reactivate
+                </Button>
+              )}
+              {isPlatformAdmin && (
+                <Button size="sm" variant={org.isSdf ? 'danger' : 'primary'} onClick={() => { setSdfDate(''); setSdfModal(true); }}>
+                  <Shield size={14} className="mr-1" />
+                  {org.isSdf ? 'Remove SDF' : 'Enable SDF'}
+                </Button>
+              )}
+              {isPlatformAdmin && (
+                <Button size="sm" variant="danger" onClick={() => setDeleteModal(true)}>
+                  <Trash2 size={14} className="mr-1" />
+                  Delete
+                </Button>
+              )}
+              {!editing ? (
+                <Button size="sm" variant="secondary" onClick={() => setEditing(true)}>Edit</Button>
+              ) : (
+                <>
+                  <Button size="sm" variant="secondary" onClick={() => setEditing(false)}>Cancel</Button>
+                  <Button size="sm" onClick={handleSave} disabled={saving}>
+                    <Save size={14} className="mr-1" />{saving ? 'Saving...' : 'Save'}
+                  </Button>
+                </>
+              )}
+            </div>
+          )}
         </div>
 
         {editing ? (
@@ -254,6 +266,14 @@ export default function OrgOverviewTab({ org, onUpdate }) {
         loading={reactivating}
         onConfirm={handleReactivate}
         onCancel={() => setReactivateModal(false)}
+      />
+
+      {/* Delete modal */}
+      <DeleteOrgModal
+        open={deleteModal}
+        org={org}
+        onClose={() => setDeleteModal(false)}
+        onDone={() => { setDeleteModal(false); onDelete ? onDelete() : onUpdate(); }}
       />
     </div>
   );

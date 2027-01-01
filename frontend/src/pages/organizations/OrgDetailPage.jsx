@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Building2, AlertTriangle } from 'lucide-react';
+import { ArrowLeft, Building2, AlertTriangle, Archive } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { getOrganization } from '../../api/organizations.js';
 import OrgOverviewTab from './tabs/OrgOverviewTab.jsx';
@@ -94,6 +94,17 @@ export default function OrgDetailPage() {
         </div>
       )}
 
+      {/* Deleted banner */}
+      {org.status === 'deleted' && (
+        <div className="flex items-start gap-3 rounded-lg border border-gray-300 bg-gray-50 p-4">
+          <Archive size={20} className="mt-0.5 shrink-0 text-gray-500" />
+          <div>
+            <p className="text-sm font-semibold text-gray-800">This organization was deleted{org.deletedAt ? ` on ${new Date(org.deletedAt).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })}` : ''}</p>
+            <p className="mt-0.5 text-sm text-gray-600">All data is retained for compliance purposes. This organization is read-only.</p>
+          </div>
+        </div>
+      )}
+
       {/* Tabs */}
       <div className="border-b border-gray-200">
         <nav className="-mb-px flex gap-6 overflow-x-auto">
@@ -114,7 +125,7 @@ export default function OrgDetailPage() {
       </div>
 
       {/* Tab content */}
-      {activeTab === 'overview' && <OrgOverviewTab org={org} onUpdate={fetchOrg} />}
+      {activeTab === 'overview' && <OrgOverviewTab org={org} onUpdate={fetchOrg} onDelete={() => navigate('/organizations')} />}
       {activeTab === 'sub-orgs' && <OrgSubOrgsTab org={org} />}
       {activeTab === 'branding' && <OrgBrandingTab orgId={id} />}
       {activeTab === 'users' && <OrgUsersTab orgId={id} />}

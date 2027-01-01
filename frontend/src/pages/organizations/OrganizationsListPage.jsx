@@ -11,6 +11,7 @@ const STATUS_COLORS = {
   active: 'bg-green-100 text-green-800',
   suspended: 'bg-red-100 text-red-800',
   inactive: 'bg-gray-100 text-gray-600',
+  deleted: 'bg-gray-200 text-gray-500',
 };
 
 const INDUSTRY_OPTIONS = [
@@ -34,6 +35,7 @@ export default function OrganizationsListPage() {
   const industry = searchParams.get('industry') || '';
   const isSdf = searchParams.get('is_sdf') || '';
   const status = searchParams.get('status') || '';
+  const includeDeleted = searchParams.get('include_deleted') === 'true';
 
   const fetchOrgs = useCallback(async () => {
     setLoading(true);
@@ -43,6 +45,7 @@ export default function OrganizationsListPage() {
       if (industry) params.industry = industry;
       if (isSdf) params.is_sdf = isSdf;
       if (status) params.status = status;
+      if (includeDeleted) params.include_deleted = 'true';
 
       const { data } = await listOrganizations(params);
       setOrgs(data.data);
@@ -52,7 +55,7 @@ export default function OrganizationsListPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, industry, isSdf, status, searchParams]);
+  }, [page, industry, isSdf, status, includeDeleted, searchParams]);
 
   useEffect(() => {
     fetchOrgs();
@@ -132,7 +135,19 @@ export default function OrganizationsListPage() {
           <option value="active">Active</option>
           <option value="suspended">Suspended</option>
           <option value="inactive">Inactive</option>
+          {user?.isPlatformAdmin && <option value="deleted">Deleted</option>}
         </select>
+        {user?.isPlatformAdmin && (
+          <label className="flex items-center gap-1.5 text-sm text-gray-600">
+            <input
+              type="checkbox"
+              checked={includeDeleted}
+              onChange={(e) => updateFilter('include_deleted', e.target.checked ? 'true' : '')}
+              className="h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+            />
+            Include deleted
+          </label>
+        )}
       </div>
 
       {/* Table */}
