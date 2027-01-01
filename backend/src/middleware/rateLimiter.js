@@ -51,6 +51,14 @@ export const authLimiter = createRateLimiter({
   message: 'Too many authentication attempts, please try again later',
 });
 
+/** OTP request: 5 per 15min per email */
+export const otpLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  keyGenerator: (req) => `otp:${req.body?.email || req.ip}`,
+  message: 'Too many OTP requests, please try again later',
+});
+
 /** Upload endpoints: 20 req/min per user */
 export const uploadLimiter = createRateLimiter({
   windowMs: 60 * 1000,

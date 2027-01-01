@@ -1,15 +1,16 @@
-import sequelize from '../config/db.js';
+import { sequelize } from '../config/db.js';
+import User from './User.js';
+import UserMembership from './UserMembership.js';
+import OtpToken from './OtpToken.js';
+import RefreshToken from './RefreshToken.js';
 
-/**
- * Central model registry.
- * Import and register Sequelize models here as they are created.
- * @example
- *   import Organization from './Organization.js';
- *   const models = { Organization };
- */
-const models = {};
+const models = {
+  User,
+  UserMembership,
+  OtpToken,
+  RefreshToken,
+};
 
-// Wire up associations after all models are registered
 Object.values(models).forEach((model) => {
   if (typeof model.associate === 'function') {
     model.associate(models);
