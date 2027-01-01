@@ -4,7 +4,6 @@ import AuthLayout from '../layouts/AuthLayout.jsx';
 import ProtectedRoute from './ProtectedRoute.jsx';
 
 import LoginPage from '../pages/auth/LoginPage.jsx';
-import ForgotPasswordPage from '../pages/auth/ForgotPasswordPage.jsx';
 import DashboardPage from '../pages/dashboard/DashboardPage.jsx';
 import OrganizationsPage from '../pages/organizations/OrganizationsPage.jsx';
 import FrameworksPage from '../pages/frameworks/FrameworksPage.jsx';
@@ -26,7 +25,6 @@ export default function AppRoutes() {
     <Routes>
       {/* Public / Auth routes */}
       <Route element={<AuthLayout><LoginPage /></AuthLayout>} path="/login" />
-      <Route element={<AuthLayout><ForgotPasswordPage /></AuthLayout>} path="/forgot-password" />
 
       {/* Protected dashboard routes */}
       <Route

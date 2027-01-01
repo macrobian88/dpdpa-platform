@@ -1,6 +1,6 @@
+import { useNavigate } from 'react-router-dom';
 import { Bell, LogOut } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth.js';
-import { ROLE_LABELS } from '../utils/constants.js';
 
 /**
  * Top header bar showing user info, notifications bell, and logout.
@@ -8,6 +8,18 @@ import { ROLE_LABELS } from '../utils/constants.js';
  */
 export default function Header() {
   const { user, logout } = useAuth();
+  const navigate = useNavigate();
+
+  const handleLogout = async () => {
+    await logout();
+    navigate('/login', { replace: true });
+  };
+
+  const roleLabel = user?.isPlatformAdmin
+    ? 'Platform Admin'
+    : user?.memberships?.length
+      ? `${user.memberships.length} org${user.memberships.length > 1 ? 's' : ''}`
+      : '';
 
   return (
     <header className="flex h-16 items-center justify-between border-b border-gray-200 bg-white px-6">
@@ -18,9 +30,13 @@ export default function Header() {
         </button>
         <div className="text-right">
           <p className="text-sm font-medium text-gray-700">{user?.name || user?.email}</p>
-          <p className="text-xs text-gray-500">{ROLE_LABELS[user?.role] || user?.role}</p>
+          {roleLabel && <p className="text-xs text-gray-500">{roleLabel}</p>}
         </div>
-        <button onClick={logout} className="text-gray-500 hover:text-red-600" aria-label="Logout">
+        <button
+          onClick={handleLogout}
+          className="text-gray-500 hover:text-red-600"
+          aria-label="Logout"
+        >
           <LogOut size={18} />
         </button>
       </div>
