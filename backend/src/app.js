@@ -27,6 +27,7 @@ import auditDelegateRoutes from './routes/auditDelegates.js';
 import auditSignoffRoutes from './routes/auditSignoffs.js';
 import { auditQueryRouter, queryRouter } from './routes/auditQueries.js';
 import notificationRoutes from './routes/notifications.js';
+import queryTemplateRoutes from './routes/queryTemplates.js';
 
 const app = express();
 
@@ -90,6 +91,7 @@ app.use('/api/audits', auditSignoffRoutes);
 app.use('/api/audits', auditQueryRouter);
 app.use('/api/queries', queryRouter);
 app.use('/api/notifications', notificationRoutes);
+app.use('/api/query-templates', queryTemplateRoutes);
 
 // ---------------------------------------------------------------------------
 // 404 catch-all

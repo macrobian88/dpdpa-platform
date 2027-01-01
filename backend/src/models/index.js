@@ -25,6 +25,8 @@ import Query from './Query.js';
 import QueryMessage from './QueryMessage.js';
 import QueryAttachment from './QueryAttachment.js';
 import Notification from './Notification.js';
+import PlatformQueryTemplate from './PlatformQueryTemplate.js';
+import TenantQueryTemplate from './TenantQueryTemplate.js';
 
 const models = {
   User,
@@ -53,6 +55,8 @@ const models = {
   QueryMessage,
   QueryAttachment,
   Notification,
+  PlatformQueryTemplate,
+  TenantQueryTemplate,
 };
 
 Object.values(models).forEach((model) => {
