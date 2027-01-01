@@ -10,6 +10,7 @@ import toast from 'react-hot-toast';
 import { getAudit, updateAuditStatus, addAssignee, removeAssignee, unlockResponse, listDelegates, createDelegates, removeDelegate, initiateSignoff, verifySignoff, listSignoffs } from '../../api/audits.js';
 import { listOrgUsers } from '../../api/orgUsers.js';
 import { listQueries, createQuery } from '../../api/queries.js';
+import { getMergedTemplates } from '../../api/queryTemplates.js';
 import { useAuth } from '../../hooks/useAuth.js';
 import { getRoleForOrg } from '../../utils/permissions.js';
 import Button from '../../components/Button.jsx';
@@ -1298,6 +1299,37 @@ function RaiseQueryModal({ auditId, controls, onClose, onCreated }) {
   const [priority, setPriority] = useState('medium');
   const [controlId, setControlId] = useState('');
   const [loading, setLoading] = useState(false);
+  const [templates, setTemplates] = useState([]);
+  const [selectedTemplateId, setSelectedTemplateId] = useState('');
+  const [loadingTemplates, setLoadingTemplates] = useState(true);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const { data } = await getMergedTemplates();
+        const all = [...(data.data?.platform || []), ...(data.data?.tenant || [])];
+        setTemplates(all);
+      } catch { /* templates are optional */ }
+      setLoadingTemplates(false);
+    })();
+  }, []);
+
+  const handleTemplateSelect = (templateId) => {
+    setSelectedTemplateId(templateId);
+    if (!templateId) return;
+    const tpl = templates.find((t) => t.id === templateId);
+    if (!tpl) return;
+    setSubject(tpl.subject);
+    setDescription(tpl.description);
+    setPriority(tpl.defaultPriority);
+  };
+
+  const clearTemplate = () => {
+    setSelectedTemplateId('');
+    setSubject('');
+    setDescription('');
+    setPriority('medium');
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -1326,6 +1358,34 @@ function RaiseQueryModal({ auditId, controls, onClose, onCreated }) {
             <h3 className="text-lg font-semibold text-gray-900">Raise Query</h3>
 
             <div className="mt-4 space-y-4">
+              {/* Template selector */}
+              <div>
+                <div className="flex items-center justify-between">
+                  <label className="block text-sm font-medium text-gray-700">Use Template</label>
+                  {selectedTemplateId && (
+                    <button type="button" onClick={clearTemplate} className="text-xs text-primary-600 hover:text-primary-700">
+                      Clear Template
+                    </button>
+                  )}
+                </div>
+                {loadingTemplates ? (
+                  <p className="mt-1 text-xs text-gray-400">Loading templates...</p>
+                ) : templates.length === 0 ? (
+                  <p className="mt-1 text-xs text-gray-400">No templates available</p>
+                ) : (
+                  <select
+                    value={selectedTemplateId}
+                    onChange={(e) => handleTemplateSelect(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+                  >
+                    <option value="">Select a template...</option>
+                    {templates.map((t) => (
+                      <option key={t.id} value={t.id}>{t.name}</option>
+                    ))}
+                  </select>
+                )}
+              </div>
+
               <div>
                 <label className="block text-sm font-medium text-gray-700">Control</label>
                 <select value={controlId} onChange={(e) => setControlId(e.target.value)} className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">

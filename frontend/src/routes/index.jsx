@@ -21,6 +21,7 @@ import OrgUsersPage from '../pages/organizations/OrgUsersPage.jsx';
 import SettingsPage from '../pages/settings/SettingsPage.jsx';
 import ProfilePage from '../pages/settings/ProfilePage.jsx';
 import ActivityLogsPage from '../pages/activity-logs/ActivityLogsPage.jsx';
+import QueryTemplatesPage from '../pages/settings/QueryTemplatesPage.jsx';
 
 /**
  * Application route definitions with per-org role-based guards.
@@ -151,6 +152,16 @@ export default function AppRoutes() {
           element={
             <ProtectedRoute orgScoped resource="activity-logs" action="read">
               <ActivityLogsPage />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Platform admin: query templates */}
+        <Route
+          path="settings/query-templates"
+          element={
+            <ProtectedRoute resource="settings" action="manage">
+              <QueryTemplatesPage />
             </ProtectedRoute>
           }
         />
