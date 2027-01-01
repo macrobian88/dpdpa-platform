@@ -5,6 +5,8 @@ import OtpToken from './OtpToken.js';
 import RefreshToken from './RefreshToken.js';
 import UserSession from './UserSession.js';
 import AuthEvent from './AuthEvent.js';
+import Organization from './Organization.js';
+import OrgAuditLog from './OrgAuditLog.js';
 
 const models = {
   User,
@@ -13,6 +15,8 @@ const models = {
   RefreshToken,
   UserSession,
   AuthEvent,
+  Organization,
+  OrgAuditLog,
 };
 
 Object.values(models).forEach((model) => {
