@@ -336,7 +336,7 @@ async function seed() {
 
     // ── 8. Sign-offs ───────────────────────────────────────────────
     await AuditSignoff.create({
-      tenantId, auditId, userId: assessor.id, role: 'lead_assessor',
+      tenantId, auditId, userId: assessor.id, role: 'assessor',
       signedAt: new Date('2026-03-20T11:30:00Z'),
       ipAddress: '10.0.2.25', otpVerified: true,
     }, { transaction });

@@ -455,7 +455,7 @@ async function seed() {
     // ── 4h. Sign-offs ─────────────────────────────────────────────
     await AuditSignoff.create({
       tenantId: IDS.org, auditId: IDS.audit,
-      userId: IDS.leadAssessor, role: 'lead_assessor',
+      userId: IDS.leadAssessor, role: 'assessor',
       signedAt: new Date('2026-03-20T14:30:00Z'),
       ipAddress: '10.0.1.52', otpVerified: true,
     }, { transaction });
