@@ -46,7 +46,7 @@ const env = {
 
   FRONTEND_URL: process.env.FRONTEND_URL || 'http://localhost:5173',
 
-  MAX_CONCURRENT_SESSIONS: parseInt(process.env.MAX_CONCURRENT_SESSIONS, 10) || 3,
+  MAX_CONCURRENT_SESSIONS: parseInt(process.env.MAX_CONCURRENT_SESSIONS, 10) || 10,
   SESSION_TIMEOUT_MINUTES: parseInt(process.env.SESSION_TIMEOUT_MINUTES, 10) || 30,
 };
 
