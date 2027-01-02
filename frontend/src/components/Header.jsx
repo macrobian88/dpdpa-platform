@@ -5,6 +5,7 @@ import {
   Shield, UserPlus, XCircle, PenLine, Calendar, Building2, RotateCw,
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth.js';
+import { useBranding } from '../context/BrandingContext.jsx';
 import { useNotifications } from '../context/NotificationContext.jsx';
 import { listNotifications, markNotificationRead } from '../api/notifications.js';
 
@@ -49,6 +50,7 @@ function navigateToReference(navigate, n) {
  */
 export default function Header() {
   const { user, logout } = useAuth();
+  const { branding } = useBranding();
   const { unreadCount, decrementCount } = useNotifications();
   const navigate = useNavigate();
   const [showDropdown, setShowDropdown] = useState(false);
@@ -102,7 +104,14 @@ export default function Header() {
 
   return (
     <header className="flex h-16 items-center justify-between border-b border-gray-200 bg-white px-6">
-      <div />
+      <div className="flex items-center gap-2">
+        {branding.logoPresignedUrl ? (
+          <img src={branding.logoPresignedUrl} alt="Logo" className="h-8 w-auto object-contain" />
+        ) : null}
+        {branding.displayName && (
+          <span className="text-sm font-semibold text-gray-700">{branding.displayName}</span>
+        )}
+      </div>
       <div className="flex items-center gap-4">
         {/* Notification bell */}
         <div className="relative" ref={dropdownRef}>
