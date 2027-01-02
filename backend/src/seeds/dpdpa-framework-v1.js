@@ -967,9 +967,14 @@ async function seed() {
   }
 }
 
-seed()
-  .then(() => process.exit(0))
-  .catch((err) => {
-    console.error(err);
-    process.exit(1);
-  });
+export default seed;
+
+const isMain = process.argv[1]?.endsWith('dpdpa-framework-v1.js');
+if (isMain) {
+  seed()
+    .then(() => process.exit(0))
+    .catch((err) => {
+      console.error(err);
+      process.exit(1);
+    });
+}
