@@ -29,5 +29,5 @@ export const listSubOrgsQuerySchema = Joi.object({
   status: Joi.string().valid('active', 'suspended', 'inactive'),
   search: Joi.string().max(255),
   page: Joi.number().integer().min(1).default(1),
-  limit: Joi.number().integer().min(1).max(100).default(20),
+  limit: Joi.number().integer().min(1).max(200).default(20),
 });

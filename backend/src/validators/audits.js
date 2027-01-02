@@ -22,5 +22,5 @@ export const listAuditsSchema = Joi.object({
   status: Joi.string().valid('draft', 'in_progress', 'paused', 'under_review', 'completed', 'closed'),
   assessorId: Joi.string().uuid(),
   page: Joi.number().integer().min(1).default(1),
-  limit: Joi.number().integer().min(1).max(100).default(20),
+  limit: Joi.number().integer().min(1).max(200).default(20),
 });

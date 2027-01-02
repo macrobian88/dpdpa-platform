@@ -8,6 +8,7 @@ import env from './config/env.js';
 import { testConnection } from './config/db.js';
 import { testRedisConnection } from './config/redis.js';
 import logger from './utils/logger.js';
+import './models/index.js';
 
 import { correlationId } from './middleware/correlationId.js';
 import { globalLimiter } from './middleware/rateLimiter.js';

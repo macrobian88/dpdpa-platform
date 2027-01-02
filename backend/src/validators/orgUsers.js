@@ -16,6 +16,6 @@ export const updateOrgUserRoleSchema = Joi.object({
 /** @type {import('joi').ObjectSchema} */
 export const listOrgUsersQuerySchema = Joi.object({
   page: Joi.number().integer().min(1).default(1),
-  limit: Joi.number().integer().min(1).max(100).default(20),
+  limit: Joi.number().integer().min(1).max(200).default(20),
   search: Joi.string().max(255).trim().allow(''),
 });
