@@ -1,14 +1,23 @@
 import { Op } from 'sequelize';
+import { sequelize } from '../config/db.js';
 import { withTenantTransaction } from '../services/tenantContext.js';
 import Notification from '../models/Notification.js';
 import NotificationPreference from '../models/NotificationPreference.js';
 import { PAGINATION, NOTIFICATION_TYPES } from '../config/constants.js';
 
 /**
+ * Runs a callback within tenant transaction if tenantId is available,
+ * otherwise runs it directly (for platform admin without org context).
+ */
+async function withOptionalTenant(tenantId, callback) {
+  if (tenantId) {
+    return withTenantTransaction(tenantId, callback);
+  }
+  return callback(null, sequelize);
+}
+
+/**
  * GET /api/notifications — list notifications for current user
- * @param {import('express').Request} req
- * @param {import('express').Response} res
- * @param {import('express').NextFunction} next
  */
 export async function listNotificationsHandler(req, res, next) {
   try {
@@ -21,13 +30,13 @@ export async function listNotificationsHandler(req, res, next) {
     if (isRead === 'true') where.isRead = true;
     if (isRead === 'false') where.isRead = false;
 
-    const { count, rows } = await withTenantTransaction(req.tenantId, async (transaction) => {
+    const { count, rows } = await withOptionalTenant(req.tenantId, async (transaction) => {
       return Notification.findAndCountAll({
         where,
         order: [['createdAt', 'DESC']],
         limit: limitNum,
         offset,
-        transaction,
+        ...(transaction && { transaction }),
       });
     });
 
@@ -47,16 +56,13 @@ export async function listNotificationsHandler(req, res, next) {
 
 /**
  * PATCH /api/notifications/:id/read — mark single notification as read
- * @param {import('express').Request} req
- * @param {import('express').Response} res
- * @param {import('express').NextFunction} next
  */
 export async function markReadHandler(req, res, next) {
   try {
-    await withTenantTransaction(req.tenantId, async (transaction) => {
+    await withOptionalTenant(req.tenantId, async (transaction) => {
       await Notification.update(
         { isRead: true },
-        { where: { id: req.params.id, userId: req.user.id }, transaction },
+        { where: { id: req.params.id, userId: req.user.id }, ...(transaction && { transaction }) },
       );
     });
     res.json({ data: { success: true } });
@@ -67,16 +73,13 @@ export async function markReadHandler(req, res, next) {
 
 /**
  * PATCH /api/notifications/read-all — mark all as read
- * @param {import('express').Request} req
- * @param {import('express').Response} res
- * @param {import('express').NextFunction} next
  */
 export async function markAllReadHandler(req, res, next) {
   try {
-    await withTenantTransaction(req.tenantId, async (transaction) => {
+    await withOptionalTenant(req.tenantId, async (transaction) => {
       await Notification.update(
         { isRead: true },
-        { where: { userId: req.user.id, isRead: false }, transaction },
+        { where: { userId: req.user.id, isRead: false }, ...(transaction && { transaction }) },
       );
     });
     res.json({ data: { success: true } });
@@ -87,16 +90,13 @@ export async function markAllReadHandler(req, res, next) {
 
 /**
  * GET /api/notifications/unread-count — get unread count
- * @param {import('express').Request} req
- * @param {import('express').Response} res
- * @param {import('express').NextFunction} next
  */
 export async function unreadCountHandler(req, res, next) {
   try {
-    const count = await withTenantTransaction(req.tenantId, async (transaction) => {
+    const count = await withOptionalTenant(req.tenantId, async (transaction) => {
       return Notification.count({
         where: { userId: req.user.id, isRead: false },
-        transaction,
+        ...(transaction && { transaction }),
       });
     });
     res.json({ data: { count } });
@@ -107,9 +107,6 @@ export async function unreadCountHandler(req, res, next) {
 
 /**
  * GET /api/notifications/preferences — get current user's notification preferences
- * @param {import('express').Request} req
- * @param {import('express').Response} res
- * @param {import('express').NextFunction} next
  */
 export async function getPreferencesHandler(req, res, next) {
   try {
@@ -141,9 +138,6 @@ export async function getPreferencesHandler(req, res, next) {
 /**
  * PATCH /api/notifications/preferences — update preferences
  * Body: { preferences: [{ notificationType, emailEnabled, emailFrequency }] }
- * @param {import('express').Request} req
- * @param {import('express').Response} res
- * @param {import('express').NextFunction} next
  */
 export async function updatePreferencesHandler(req, res, next) {
   try {
