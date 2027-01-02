@@ -105,39 +105,28 @@ async function seed() {
 
   // ─── 1. Users ───────────────────────────────────────────────────────
   console.log('1. Creating users...');
+  async function findOrMakeUser(id, email, name, phone) {
+    const [user] = await User.findOrCreate({
+      where: { email },
+      defaults: { id, name, phone, status: 'active', isPlatformAdmin: false },
+    });
+    return user;
+  }
   const users = {
-    dpo: await User.create({
-      id: IDS.dpo, email: 'meera.iyer@novatech.local',
-      name: 'Dr. Meera Iyer', phone: '+919845012345',
-      status: 'active', isPlatformAdmin: false,
-    }),
-    ciso: await User.create({
-      id: IDS.ciso, email: 'arjun.reddy@novatech.local',
-      name: 'Arjun Reddy', phone: '+919845067890',
-      status: 'active', isPlatformAdmin: false,
-    }),
-    leadAssessor: await User.create({
-      id: IDS.leadAssessor, email: 'kavita.joshi@novatech.local',
-      name: 'Kavita Joshi', phone: '+919845054321',
-      status: 'active', isPlatformAdmin: false,
-    }),
-    assessor1: await User.create({
-      id: IDS.assessor1, email: 'rohan.patel@novatech.local',
-      name: 'Rohan Patel', phone: '+919845098765',
-      status: 'active', isPlatformAdmin: false,
-    }),
-    assessor2: await User.create({
-      id: IDS.assessor2, email: 'sneha.das@novatech.local',
-      name: 'Sneha Das', phone: '+919845043210',
-      status: 'active', isPlatformAdmin: false,
-    }),
-    executive: await User.create({
-      id: IDS.executive, email: 'rahul.verma@novatech.local',
-      name: 'Rahul Verma', phone: '+919845076543',
-      status: 'active', isPlatformAdmin: false,
-    }),
+    dpo: await findOrMakeUser(IDS.dpo, 'meera.iyer@novatech.local', 'Dr. Meera Iyer', '+919845012345'),
+    ciso: await findOrMakeUser(IDS.ciso, 'arjun.reddy@novatech.local', 'Arjun Reddy', '+919845067890'),
+    leadAssessor: await findOrMakeUser(IDS.leadAssessor, 'kavita.joshi@novatech.local', 'Kavita Joshi', '+919845054321'),
+    assessor1: await findOrMakeUser(IDS.assessor1, 'rohan.patel@novatech.local', 'Rohan Patel', '+919845098765'),
+    assessor2: await findOrMakeUser(IDS.assessor2, 'sneha.das@novatech.local', 'Sneha Das', '+919845043210'),
+    executive: await findOrMakeUser(IDS.executive, 'rahul.verma@novatech.local', 'Rahul Verma', '+919845076543'),
   };
-  console.log('   Created 6 users.');
+  IDS.dpo = users.dpo.id;
+  IDS.ciso = users.ciso.id;
+  IDS.leadAssessor = users.leadAssessor.id;
+  IDS.assessor1 = users.assessor1.id;
+  IDS.assessor2 = users.assessor2.id;
+  IDS.executive = users.executive.id;
+  console.log('   6 users ready.');
 
   // ─── 2. Organization ───────────────────────────────────────────────
   console.log('2. Creating organization...');
@@ -178,15 +167,15 @@ async function seed() {
   // ─── 3. Memberships ────────────────────────────────────────────────
   console.log('3. Creating memberships...');
   await Promise.all([
-    UserMembership.create({ userId: IDS.dpo, organizationId: IDS.org, role: 'org_admin' }),
-    UserMembership.create({ userId: IDS.ciso, organizationId: IDS.org, role: 'org_admin' }),
-    UserMembership.create({ userId: IDS.leadAssessor, organizationId: IDS.org, role: 'assessment_executive' }),
-    UserMembership.create({ userId: IDS.assessor1, organizationId: IDS.org, role: 'assessment_executive' }),
-    UserMembership.create({ userId: IDS.assessor2, organizationId: IDS.org, role: 'assessment_executive' }),
-    UserMembership.create({ userId: IDS.executive, organizationId: IDS.org, role: 'org_executive_rw' }),
-    UserMembership.create({ userId: IDS.admin, organizationId: IDS.org, role: 'org_admin' }),
-    UserMembership.create({ userId: IDS.ciso, organizationId: IDS.subOrg, role: 'org_admin' }),
-    UserMembership.create({ userId: IDS.assessor2, organizationId: IDS.subOrg, role: 'assessment_executive' }),
+    UserMembership.findOrCreate({ where: { userId: IDS.dpo, organizationId: IDS.org }, defaults: { role: 'org_admin' } }),
+    UserMembership.findOrCreate({ where: { userId: IDS.ciso, organizationId: IDS.org }, defaults: { role: 'org_admin' } }),
+    UserMembership.findOrCreate({ where: { userId: IDS.leadAssessor, organizationId: IDS.org }, defaults: { role: 'assessment_executive' } }),
+    UserMembership.findOrCreate({ where: { userId: IDS.assessor1, organizationId: IDS.org }, defaults: { role: 'assessment_executive' } }),
+    UserMembership.findOrCreate({ where: { userId: IDS.assessor2, organizationId: IDS.org }, defaults: { role: 'assessment_executive' } }),
+    UserMembership.findOrCreate({ where: { userId: IDS.executive, organizationId: IDS.org }, defaults: { role: 'org_executive_rw' } }),
+    UserMembership.findOrCreate({ where: { userId: IDS.admin, organizationId: IDS.org }, defaults: { role: 'org_admin' } }),
+    UserMembership.findOrCreate({ where: { userId: IDS.ciso, organizationId: IDS.subOrg }, defaults: { role: 'org_admin' } }),
+    UserMembership.findOrCreate({ where: { userId: IDS.assessor2, organizationId: IDS.subOrg }, defaults: { role: 'assessment_executive' } }),
   ]);
   console.log('   Created 9 memberships.');
 

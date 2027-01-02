@@ -23,7 +23,7 @@ export default function OrgAuditsTab({ orgId }) {
   const fetchAudits = useCallback(async () => {
     setLoading(true);
     try {
-      const { data } = await listAudits({ org_id: orgId });
+      const { data } = await listAudits({ orgId });
       setAudits(data.data || []);
     } catch {
       setAudits([]);
