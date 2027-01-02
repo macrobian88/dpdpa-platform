@@ -1,9 +1,6 @@
-import { resolve, dirname } from 'path';
-import { fileURLToPath } from 'url';
+const { resolve } = require('path');
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
-
-export default {
+module.exports = {
   config: resolve(__dirname, 'src/config/sequelize-cli-config.cjs'),
   'models-path': resolve(__dirname, 'src/models'),
   'seeders-path': resolve(__dirname, 'src/seeds'),
