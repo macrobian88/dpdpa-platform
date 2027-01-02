@@ -2,7 +2,7 @@
  * Seeds a platform admin user for local development.
  * Usage: node src/seeds/seedPlatformAdmin.js
  */
-import 'dotenv/config';
+import '../config/env.js';
 import { sequelize } from '../config/db.js';
 import User from '../models/User.js';
 
