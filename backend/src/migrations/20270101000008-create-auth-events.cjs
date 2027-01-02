@@ -5,8 +5,8 @@ const { withSchemaOwner } = require('./helpers/withSchemaOwner.cjs');
 /** @type {import('sequelize-cli').Migration} */
 module.exports = {
   async up(queryInterface) {
-    await withSchemaOwner(queryInterface, async (qi) => {
-      await qi.sequelize.query(`
+    await withSchemaOwner(queryInterface, async (_connection, query) => {
+      await query(`
         CREATE TYPE auth_event_type AS ENUM (
           'otp_requested',
           'otp_verified',
@@ -20,7 +20,7 @@ module.exports = {
         )
       `);
 
-      await qi.sequelize.query(`
+      await query(`
         CREATE TABLE auth_events (
           id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
           user_id UUID REFERENCES users(id) ON DELETE SET NULL,
@@ -33,22 +33,16 @@ module.exports = {
         )
       `);
 
-      await qi.sequelize.query(`
-        CREATE INDEX idx_auth_events_user_id ON auth_events(user_id)
-      `);
-      await qi.sequelize.query(`
-        CREATE INDEX idx_auth_events_type ON auth_events(event_type)
-      `);
-      await qi.sequelize.query(`
-        CREATE INDEX idx_auth_events_created_at ON auth_events(created_at)
-      `);
+      await query(`CREATE INDEX idx_auth_events_user_id ON auth_events(user_id)`);
+      await query(`CREATE INDEX idx_auth_events_type ON auth_events(event_type)`);
+      await query(`CREATE INDEX idx_auth_events_created_at ON auth_events(created_at)`);
     });
   },
 
   async down(queryInterface) {
-    await withSchemaOwner(queryInterface, async (qi) => {
-      await qi.sequelize.query('DROP TABLE IF EXISTS auth_events CASCADE');
-      await qi.sequelize.query('DROP TYPE IF EXISTS auth_event_type');
+    await withSchemaOwner(queryInterface, async (_connection, query) => {
+      await query('DROP TABLE IF EXISTS auth_events CASCADE');
+      await query('DROP TYPE IF EXISTS auth_event_type');
     });
   },
 };

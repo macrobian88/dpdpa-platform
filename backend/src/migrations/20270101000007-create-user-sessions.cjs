@@ -5,8 +5,8 @@ const { withSchemaOwner } = require('./helpers/withSchemaOwner.cjs');
 /** @type {import('sequelize-cli').Migration} */
 module.exports = {
   async up(queryInterface) {
-    await withSchemaOwner(queryInterface, async (qi) => {
-      await qi.sequelize.query(`
+    await withSchemaOwner(queryInterface, async (_connection, query) => {
+      await query(`
         CREATE TABLE user_sessions (
           id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
           user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -19,21 +19,15 @@ module.exports = {
         )
       `);
 
-      await qi.sequelize.query(`
-        CREATE INDEX idx_user_sessions_user_id ON user_sessions(user_id)
-      `);
-      await qi.sequelize.query(`
-        CREATE INDEX idx_user_sessions_active ON user_sessions(user_id, is_active) WHERE is_active = TRUE
-      `);
-      await qi.sequelize.query(`
-        CREATE INDEX idx_user_sessions_last_active ON user_sessions(last_active_at)
-      `);
+      await query(`CREATE INDEX idx_user_sessions_user_id ON user_sessions(user_id)`);
+      await query(`CREATE INDEX idx_user_sessions_active ON user_sessions(user_id, is_active) WHERE is_active = TRUE`);
+      await query(`CREATE INDEX idx_user_sessions_last_active ON user_sessions(last_active_at)`);
     });
   },
 
   async down(queryInterface) {
-    await withSchemaOwner(queryInterface, async (qi) => {
-      await qi.sequelize.query('DROP TABLE IF EXISTS user_sessions CASCADE');
+    await withSchemaOwner(queryInterface, async (_connection, query) => {
+      await query('DROP TABLE IF EXISTS user_sessions CASCADE');
     });
   },
 };
