@@ -1,6 +1,7 @@
 import nodemailer from 'nodemailer';
 import env from '../config/env.js';
 import logger from '../utils/logger.js';
+import { renderEmail } from './emailTemplate.js';
 
 let transporter;
 
@@ -23,26 +24,26 @@ function getTransporter() {
 }
 
 /**
- * Sends an OTP email to the given address.
+ * Sends an OTP email using the branded otp template.
  * @param {string} to - Recipient email
  * @param {string} otp - The 6-digit OTP
+ * @param {string|null} [tenantId] - Tenant ID for branding
  * @returns {Promise<void>}
  */
-export async function sendOtpEmail(to, otp) {
+export async function sendOtpEmail(to, otp, tenantId = null) {
   try {
+    const { html, text } = await renderEmail('otp', {
+      otp,
+      expiry_minutes: env.OTP_EXPIRY_MINUTES,
+      subject: 'Your login verification code',
+    }, tenantId);
+
     await getTransporter().sendMail({
       from: `"DPDPA Platform" <noreply@${env.SMTP_HOST}>`,
       to,
       subject: 'Your login verification code',
-      text: `Your verification code is: ${otp}\n\nThis code expires in ${env.OTP_EXPIRY_MINUTES} minutes.\nDo not share this code with anyone.`,
-      html: `
-        <div style="font-family: Arial, sans-serif; max-width: 400px; margin: 0 auto;">
-          <h2>Verification Code</h2>
-          <p style="font-size: 32px; font-weight: bold; letter-spacing: 8px; color: #1E40AF;">${otp}</p>
-          <p>This code expires in ${env.OTP_EXPIRY_MINUTES} minutes.</p>
-          <p style="color: #666;">Do not share this code with anyone.</p>
-        </div>
-      `,
+      html,
+      text,
     });
     logger.info(`OTP email sent to ${to}`);
   } catch (error) {

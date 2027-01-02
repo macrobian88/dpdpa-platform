@@ -12,6 +12,7 @@ import {
   updateBrandingHandler,
   uploadLogoHandler,
   uploadFaviconHandler,
+  emailPreviewHandler,
 } from '../controllers/branding.js';
 
 const upload = multer({
@@ -68,6 +69,16 @@ brandingRouter.post(
   resolveTenant,
   upload.single('file'),
   uploadFaviconHandler,
+);
+
+brandingRouter.get(
+  '/email-preview',
+  auth,
+  authorize('platform_admin', 'org_admin'),
+  validate(brandingParamsSchema, 'params'),
+  resolveOrg,
+  resolveTenant,
+  emailPreviewHandler,
 );
 
 export default brandingRouter;

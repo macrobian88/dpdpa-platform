@@ -1,0 +1,18 @@
+<h2 style="color:#dc2626; font-size:20px; margin:0 0 16px;">Query SLA Escalation</h2>
+<p style="color:#374151; font-size:14px; margin:0 0 16px;">
+  A query has breached its SLA deadline and has been escalated.
+</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#fef2f2; border:1px solid #fecaca; border-radius:6px; margin:0 0 24px;">
+  <tr>
+    <td style="padding:16px;">
+      <p style="color:#374151; font-size:14px; margin:0 0 8px;"><strong>Subject:</strong> {{query_subject}}</p>
+      <p style="color:#374151; font-size:14px; margin:0 0 8px;"><strong>Priority:</strong> {{query_priority}}</p>
+      <p style="color:#dc2626; font-size:14px; margin:0;"><strong>SLA was due:</strong> {{sla_due}}</p>
+    </td>
+  </tr>
+</table>
+<div style="text-align:center; margin:0 0 16px;">
+  <a href="{{query_url}}" style="display:inline-block; background-color:#dc2626; color:#ffffff; text-decoration:none; padding:10px 28px; border-radius:6px; font-size:14px; font-weight:600;">
+    View Escalated Query
+  </a>
+</div>

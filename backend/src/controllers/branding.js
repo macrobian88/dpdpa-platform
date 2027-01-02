@@ -4,6 +4,7 @@ import {
   uploadBrandingAsset,
   getBrandingAssetUrl,
 } from '../services/branding.js';
+import { renderEmailPreview, AVAILABLE_TEMPLATES } from '../services/emailTemplate.js';
 
 /**
  * GET /api/organizations/:orgId/branding
@@ -65,4 +66,20 @@ export async function uploadFaviconHandler(req, res) {
   const presignedUrl = await getBrandingAssetUrl(key);
 
   res.json({ data: { faviconUrl: key, presignedUrl } });
+}
+
+/**
+ * GET /api/organizations/:orgId/branding/email-preview?template=otp
+ */
+export async function emailPreviewHandler(req, res) {
+  const { template } = req.query;
+
+  if (!template || !AVAILABLE_TEMPLATES.includes(template)) {
+    return res.status(400).json({
+      error: `Invalid template. Available: ${AVAILABLE_TEMPLATES.join(', ')}`,
+    });
+  }
+
+  const html = await renderEmailPreview(template, req.tenantId);
+  res.type('html').send(html);
 }

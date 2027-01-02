@@ -1,0 +1,20 @@
+<h2 style="color:#111827; font-size:20px; margin:0 0 16px;">New Query Raised</h2>
+<p style="color:#374151; font-size:14px; margin:0 0 16px;">
+  A new query has been raised{{#if audit_title}} for audit <strong>{{audit_title}}</strong>{{/if}}.
+</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f9fafb; border-radius:6px; margin:0 0 24px;">
+  <tr>
+    <td style="padding:16px;">
+      <p style="color:#374151; font-size:14px; margin:0 0 8px;"><strong>Subject:</strong> {{query_subject}}</p>
+      <p style="color:#374151; font-size:14px; margin:0 0 8px;"><strong>Priority:</strong> {{query_priority}}</p>
+      {{#if sla_due}}
+      <p style="color:#374151; font-size:14px; margin:0;"><strong>SLA Due:</strong> {{sla_due}}</p>
+      {{/if}}
+    </td>
+  </tr>
+</table>
+<div style="text-align:center; margin:0 0 16px;">
+  <a href="{{query_url}}" style="display:inline-block; background-color:{{primary_color}}; color:#ffffff; text-decoration:none; padding:10px 28px; border-radius:6px; font-size:14px; font-weight:600;">
+    View Query
+  </a>
+</div>

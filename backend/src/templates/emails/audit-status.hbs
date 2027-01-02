@@ -1,0 +1,19 @@
+<h2 style="color:#111827; font-size:20px; margin:0 0 16px;">Audit Status Update</h2>
+<p style="color:#374151; font-size:14px; margin:0 0 16px;">
+  The audit <strong>{{audit_title}}</strong> has been updated.
+</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f9fafb; border-radius:6px; margin:0 0 24px;">
+  <tr>
+    <td style="padding:16px;">
+      <p style="color:#374151; font-size:14px; margin:0 0 8px;"><strong>New Status:</strong> {{new_status}}</p>
+      {{#if changed_by}}
+      <p style="color:#374151; font-size:14px; margin:0;"><strong>Changed by:</strong> {{changed_by}}</p>
+      {{/if}}
+    </td>
+  </tr>
+</table>
+<div style="text-align:center; margin:0 0 16px;">
+  <a href="{{audit_url}}" style="display:inline-block; background-color:{{primary_color}}; color:#ffffff; text-decoration:none; padding:10px 28px; border-radius:6px; font-size:14px; font-weight:600;">
+    View Audit
+  </a>
+</div>

@@ -1,0 +1,17 @@
+<h2 style="color:#111827; font-size:20px; margin:0 0 16px;">Report Ready</h2>
+<p style="color:#374151; font-size:14px; margin:0 0 16px;">
+  Your report <strong>{{report_name}}</strong> has been generated and is ready for download.
+</p>
+{{#if report_type}}
+<p style="color:#6b7280; font-size:13px; margin:0 0 24px;">
+  Report type: {{report_type}}
+</p>
+{{/if}}
+<div style="text-align:center; margin:0 0 16px;">
+  <a href="{{download_url}}" style="display:inline-block; background-color:{{primary_color}}; color:#ffffff; text-decoration:none; padding:10px 28px; border-radius:6px; font-size:14px; font-weight:600;">
+    Download Report
+  </a>
+</div>
+<p style="color:#9ca3af; font-size:12px; margin:0;">
+  This download link expires in {{expiry_hours}} hours.
+</p>

@@ -11,15 +11,25 @@ function getEmailQueue() {
   return emailQueue;
 }
 
+const TYPE_TEMPLATE_MAP = {
+  query_raised: 'query-raised',
+  query_escalated: 'query-escalated',
+  audit_status_changed: 'audit-status',
+  audit_created: 'audit-status',
+  sla_escalation: 'query-escalated',
+  user_invited: 'invitation',
+  signoff_requested: 'audit-status',
+};
+
 /**
  * Creates a notification record, checks the user's email preference,
  * and either enqueues an immediate email or leaves it for the digest job.
- * @param {{ tenantId: string, userId: string, type: string, title: string, message: string, referenceType?: string, referenceId?: string, sourceEventId?: string }} params
+ * @param {{ tenantId: string, userId: string, type: string, title: string, message: string, referenceType?: string, referenceId?: string, sourceEventId?: string, templateData?: object }} params
  * @param {import('sequelize').Transaction} [transaction]
  * @returns {Promise<object>} the created Notification
  */
 export async function createNotification(params, transaction) {
-  const { tenantId, userId, type, title, message, referenceType, referenceId, sourceEventId } = params;
+  const { tenantId, userId, type, title, message, referenceType, referenceId, sourceEventId, templateData } = params;
 
   const notification = await Notification.create(
     { tenantId, userId, type, title, message, referenceType, referenceId, sourceEventId },
@@ -38,12 +48,11 @@ export async function createNotification(params, transaction) {
       const { default: User } = await import('../models/User.js');
       const user = await User.findByPk(userId, { attributes: ['email', 'name'] });
       if (user?.email) {
-        await getEmailQueue().add('notification-email', {
-          to: user.email,
-          subject: title,
-          html: `<p>${message}</p>`,
-          notificationId: notification.id,
-        });
+        const template = TYPE_TEMPLATE_MAP[type];
+        const jobData = template
+          ? { to: user.email, subject: title, template, templateData: templateData || {}, tenantId, notificationId: notification.id }
+          : { to: user.email, subject: title, html: `<p>${message}</p>`, notificationId: notification.id };
+        await getEmailQueue().add('notification-email', jobData);
         await notification.update({ emailSent: true }, transaction ? { transaction } : undefined);
       }
     }
@@ -59,7 +68,7 @@ export async function createNotification(params, transaction) {
  * @param {string} tenantId
  * @param {string} orgId
  * @param {string} role
- * @param {{ type: string, title: string, message: string, referenceType?: string, referenceId?: string, sourceEventId?: string }} data
+ * @param {{ type: string, title: string, message: string, referenceType?: string, referenceId?: string, sourceEventId?: string, templateData?: object }} data
  * @param {import('sequelize').Transaction} [transaction]
  */
 export async function notifyByRole(tenantId, orgId, role, data, transaction) {
@@ -77,7 +86,7 @@ export async function notifyByRole(tenantId, orgId, role, data, transaction) {
 /**
  * Creates notifications for all platform admins.
  * @param {string} tenantId
- * @param {{ type: string, title: string, message: string, referenceType?: string, referenceId?: string, sourceEventId?: string }} data
+ * @param {{ type: string, title: string, message: string, referenceType?: string, referenceId?: string, sourceEventId?: string, templateData?: object }} data
  * @param {import('sequelize').Transaction} [transaction]
  */
 export async function notifyPlatformAdmins(tenantId, data, transaction) {
