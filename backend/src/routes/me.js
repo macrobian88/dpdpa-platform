@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { auth } from '../middleware/auth.js';
-import { csrfProtect } from '../middleware/csrfProtect.js';
+import { csrfProtect } from '../middleware/csrf.js';
 import { validate } from '../middleware/validate.js';
 import { updateProfileSchema } from '../validators/me.js';
 import {

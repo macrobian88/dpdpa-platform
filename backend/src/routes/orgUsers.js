@@ -3,7 +3,7 @@ import { auth } from '../middleware/auth.js';
 import { resolveOrg } from '../middleware/resolveOrg.js';
 import { authorize } from '../middleware/authorize.js';
 import { checkOrgStatus } from '../middleware/checkOrgStatus.js';
-import { csrfProtect } from '../middleware/csrfProtect.js';
+import { csrfProtect } from '../middleware/csrf.js';
 import { validate } from '../middleware/validate.js';
 import {
   inviteOrgUserSchema,

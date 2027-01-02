@@ -22,7 +22,7 @@ import {
 } from '../services/session.js';
 import { sendOtpEmail } from '../services/email.js';
 import { sendOtpSms } from '../services/sms.js';
-import { setCsrfCookie } from '../middleware/csrfProtect.js';
+import { setCsrfCookie } from '../middleware/csrf.js';
 import logger from '../utils/logger.js';
 
 const ACCESS_TOKEN_MAX_AGE = 15 * 60 * 1000;

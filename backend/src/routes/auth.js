@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { validate } from '../middleware/validate.js';
-import { csrfProtect } from '../middleware/csrfProtect.js';
+import { csrfProtect } from '../middleware/csrf.js';
 import { auth } from '../middleware/auth.js';
 import { authorize } from '../middleware/authorize.js';
 import { authLimiter, otpLimiter } from '../middleware/rateLimiter.js';
