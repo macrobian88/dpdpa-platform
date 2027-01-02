@@ -118,10 +118,18 @@ export async function requestOtpHandler(req, res, next) {
 
     const otp = await createOtp(user.id, channel);
 
-    if (channel === 'sms') {
-      await sendOtpSms(phone, otp);
-    } else {
-      await sendOtpEmail(email, otp);
+    if (!isProduction) {
+      logger.info(`[DEV] OTP for ${identifier}: ${otp}`);
+    }
+
+    try {
+      if (channel === 'sms') {
+        await sendOtpSms(phone, otp);
+      } else {
+        await sendOtpEmail(email, otp);
+      }
+    } catch (sendErr) {
+      logger.error(`Failed to send OTP ${channel} to ${identifier}:`, sendErr.message);
     }
 
     await logAuthEvent({
