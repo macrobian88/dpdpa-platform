@@ -127,6 +127,60 @@ async function notifyOrgUsers(tenantId, audit, query, raisedByUser) {
 }
 
 /**
+ * GET /api/queries — list all queries (platform-wide for admin, membership-scoped for others).
+ */
+export async function listAllQueriesHandler(req, res, next) {
+  try {
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 20));
+    const offset = (page - 1) * limit;
+
+    const where = {};
+    if (req.query.status) where.status = req.query.status;
+    if (req.query.priority) where.priority = req.query.priority;
+
+    const include = [
+      { model: User, as: 'raisedByUser', attributes: ['id', 'name', 'email'] },
+    ];
+
+    if (!req.user.isPlatformAdmin) {
+      const orgIds = (req.user.memberships || []).map((m) => m.orgId);
+      const Audit = (await import('../models/Audit.js')).default;
+      include.push({
+        model: Audit,
+        as: 'audit',
+        attributes: ['id', 'title', 'organizationId'],
+        where: { organizationId: orgIds },
+        required: true,
+      });
+    } else {
+      const Audit = (await import('../models/Audit.js')).default;
+      include.push({
+        model: Audit,
+        as: 'audit',
+        attributes: ['id', 'title', 'organizationId'],
+      });
+    }
+
+    const { count, rows } = await Query.findAndCountAll({
+      where,
+      include,
+      order: [['createdAt', 'DESC']],
+      limit,
+      offset,
+      distinct: true,
+    });
+
+    res.json({
+      data: rows,
+      meta: { total: count, page, limit, totalPages: Math.ceil(count / limit) },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
  * GET /api/audits/:auditId/queries — list queries (with filters + pagination)
  * @param {import('express').Request} req
  * @param {import('express').Response} res

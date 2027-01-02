@@ -52,7 +52,7 @@ orgSettingsRouter.get(
   auth,
   authorize('platform_admin', 'org_admin'),
   validate(orgSettingsParamsSchema, 'params'),
-  resolveOrg,
+  resolveOrg(),
   resolveTenant,
   getOrgSettingsHandler,
 );
@@ -64,7 +64,7 @@ orgSettingsRouter.patch(
   csrfProtect,
   validate(orgSettingsParamsSchema, 'params'),
   validate(updateTenantSettingsSchema),
-  resolveOrg,
+  resolveOrg(),
   resolveTenant,
   updateOrgSettingsHandler,
 );
@@ -75,7 +75,7 @@ orgSettingsRouter.delete(
   authorize('platform_admin', 'org_admin'),
   csrfProtect,
   validate(deleteTenantSettingParamsSchema, 'params'),
-  resolveOrg,
+  resolveOrg(),
   resolveTenant,
   deleteOrgSettingHandler,
 );

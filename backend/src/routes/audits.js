@@ -24,7 +24,7 @@ export const orgAuditRouter = Router({ mergeParams: true });
 orgAuditRouter.post(
   '/',
   auth,
-  resolveOrg,
+  resolveOrg(),
   authorize('platform_admin', 'org_admin', 'dpo'),
   resolveTenant,
   csrfProtect,

@@ -19,7 +19,7 @@ export const orgScheduleRouter = Router({ mergeParams: true });
 orgScheduleRouter.post(
   '/',
   auth,
-  resolveOrg,
+  resolveOrg(),
   authorize('platform_admin', 'org_admin'),
   resolveTenant,
   csrfProtect,
@@ -30,7 +30,7 @@ orgScheduleRouter.post(
 orgScheduleRouter.get(
   '/',
   auth,
-  resolveOrg,
+  resolveOrg(),
   authorize('platform_admin', 'org_admin', 'dpo'),
   resolveTenant,
   listSchedulesHandler,

@@ -10,6 +10,21 @@ import { testRedisConnection } from './config/redis.js';
 import logger from './utils/logger.js';
 import './models/index.js';
 
+// Patch Express 4 Router.Layer to auto-catch async handler rejections.
+// Without this, async route handlers that reject go unhandled in Express 4.
+import Layer from 'express/lib/router/layer.js';
+const _origHandle = Layer.prototype.handle_request;
+Layer.prototype.handle_request = function patchedHandle(req, res, next) {
+  const fn = this.handle;
+  if (fn.length > 3) return next();
+  try {
+    const ret = fn(req, res, next);
+    if (ret && typeof ret.catch === 'function') ret.catch(next);
+  } catch (err) {
+    next(err);
+  }
+};
+
 import { correlationId } from './middleware/correlationId.js';
 import { globalLimiter } from './middleware/rateLimiter.js';
 import { errorHandler } from './middleware/errorHandler.js';
@@ -39,6 +54,7 @@ import { auditEvidenceRouter, evidenceRouter } from './routes/evidence.js';
 import { platformTemplateRouter, tenantTemplateRouter, controlTemplateRouter, templateDownloadRouter } from './routes/evidenceTemplates.js';
 import { platformSettingsRouter, orgSettingsRouter } from './routes/settings.js';
 import brandingRouter from './routes/branding.js';
+import adminUsersRoutes from './routes/adminUsers.js';
 
 const app = express();
 
@@ -82,6 +98,7 @@ app.use(globalLimiter);
 //   resolveAudit → validate → lockCheck
 // ---------------------------------------------------------------------------
 
+app.use('/api/admin', adminUsersRoutes);
 app.use('/api/health', healthRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/me', meRoutes);

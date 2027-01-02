@@ -43,6 +43,7 @@ const UserMembership = sequelize.define('UserMembership', {
 
 UserMembership.associate = (models) => {
   UserMembership.belongsTo(models.User, { foreignKey: 'userId', as: 'user' });
+  UserMembership.belongsTo(models.Organization, { foreignKey: 'organizationId', as: 'organization' });
 };
 
 export default UserMembership;

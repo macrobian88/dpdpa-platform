@@ -16,9 +16,13 @@ const ORG_HIERARCHY_KEY = 'org:hierarchy';
  */
 export function resolveOrg(paramName = 'orgId') {
   return async (req, res, next) => {
-    const orgId = req.params[paramName] || req.body?.organization_id;
+    const orgId = req.params[paramName] || req.body?.organization_id || req.query?.org_id;
 
     if (!orgId) {
+      if (req.user.isPlatformAdmin) {
+        req.userOrgRole = 'platform_admin';
+        return next();
+      }
       return res.status(400).json({
         error: 'Organization ID is required',
         code: 'ORG_ID_MISSING',

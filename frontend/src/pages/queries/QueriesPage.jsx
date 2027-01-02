@@ -1,9 +1,12 @@
-/** Data subject queries / grievances page. @returns {JSX.Element} */
+import { Routes, Route } from 'react-router-dom';
+import QueriesListPage from './QueriesListPage.jsx';
+import QueryDetailPage from './QueryDetailPage.jsx';
+
 export default function QueriesPage() {
   return (
-    <div>
-      <h1 className="text-2xl font-bold text-gray-900">Queries</h1>
-      <p className="mt-1 text-sm text-gray-500">Data principal requests and grievances</p>
-    </div>
+    <Routes>
+      <Route index element={<QueriesListPage />} />
+      <Route path=":id" element={<QueryDetailPage />} />
+    </Routes>
   );
 }

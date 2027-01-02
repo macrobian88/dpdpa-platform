@@ -15,6 +15,9 @@ import { resolveTenantId } from '../services/tenant.js';
 export async function resolveTenant(req, res, next) {
   const orgId = req.orgId;
   if (!orgId) {
+    if (req.user?.isPlatformAdmin) {
+      return next();
+    }
     return res.status(403).json({
       error: 'Organization context not resolved',
       code: 'TENANT_ORG_MISSING',

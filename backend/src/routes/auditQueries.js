@@ -9,6 +9,7 @@ import { createQuerySchema, addMessageSchema } from '../validators/auditQueries.
 import {
   createQueryHandler,
   listQueriesHandler,
+  listAllQueriesHandler,
   getQueryDetailHandler,
   addMessageHandler,
   closeQueryHandler,
@@ -42,6 +43,14 @@ auditQueryRouter.get(
 
 /** Mounted at /api/queries — detail routes by query ID */
 const queryRouter = Router();
+
+// GET /api/queries — list all queries (platform-wide)
+queryRouter.get(
+  '/',
+  auth,
+  authorize('platform_admin', 'org_admin', 'assessment_executive', 'org_executive_rw', 'org_executive_ro'),
+  listAllQueriesHandler,
+);
 
 // GET /api/queries/:id — query detail with messages
 queryRouter.get(
