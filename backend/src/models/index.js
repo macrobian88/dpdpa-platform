@@ -36,6 +36,7 @@ import PlatformEvidenceTemplate from './PlatformEvidenceTemplate.js';
 import TenantEvidenceTemplate from './TenantEvidenceTemplate.js';
 import PlatformSetting from './PlatformSetting.js';
 import TenantSetting from './TenantSetting.js';
+import TenantBranding from './TenantBranding.js';
 
 const models = {
   User,
@@ -75,6 +76,7 @@ const models = {
   TenantEvidenceTemplate,
   PlatformSetting,
   TenantSetting,
+  TenantBranding,
 };
 
 Object.values(models).forEach((model) => {
