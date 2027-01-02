@@ -20,7 +20,7 @@
 -- ---------------------------------------------------------------------------
 -- Grant app_view_owner SELECT on base tables needed by views (idempotent)
 -- ---------------------------------------------------------------------------
-GRANT SELECT ON audits, audit_responses, queries, organizations, activity_logs TO app_view_owner;
+GRANT SELECT ON audits, audit_responses, queries, organizations, activity_logs, framework_controls TO app_view_owner;
 
 -- ---------------------------------------------------------------------------
 -- Reporting views (aggregate-only — no individual record IDs or row-level data)
@@ -28,12 +28,13 @@ GRANT SELECT ON audits, audit_responses, queries, organizations, activity_logs T
 
 CREATE OR REPLACE VIEW v_compliance_scores WITH (security_barrier) AS
 SELECT
-  tenant_id,
-  section_id,
-  COUNT(*) FILTER (WHERE status = 'compliant') AS compliant_count,
+  ar.tenant_id,
+  fc.section_id,
+  COUNT(*) FILTER (WHERE ar.status = 'compliant') AS compliant_count,
   COUNT(*) AS total_count
-FROM audit_responses
-GROUP BY tenant_id, section_id;
+FROM audit_responses ar
+JOIN framework_controls fc ON fc.id = ar.control_id
+GROUP BY ar.tenant_id, fc.section_id;
 
 CREATE OR REPLACE VIEW v_audit_summary WITH (security_barrier) AS
 SELECT
@@ -135,8 +136,8 @@ REVOKE ALL ON audits, audit_responses, queries, organizations, activity_logs,
   tenant_query_templates, tenant_evidence_templates
 FROM app_reporting;
 
-REVOKE ALL ON audits, audit_responses, queries, organizations, activity_logs
+REVOKE ALL ON audits, audit_responses, queries, organizations, activity_logs, framework_controls
 FROM app_migrator;
 
-REVOKE ALL ON audits, audit_responses, queries, organizations, activity_logs
+REVOKE ALL ON audits, audit_responses, queries, organizations, activity_logs, framework_controls
 FROM app_platform_audit;
