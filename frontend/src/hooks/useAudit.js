@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import client from '../api/client.js';
+import client from '../api/axios.js';
 import { useAuth } from './useAuth.js';
 
 /**

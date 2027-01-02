@@ -1,6 +1,6 @@
 import { createContext, useState, useEffect } from 'react';
 import { useAuth } from '../hooks/useAuth.js';
-import client from '../api/client.js';
+import client from '../api/axios.js';
 
 /** @type {React.Context<OrgContextValue|null>} */
 export const OrgContext = createContext(null);

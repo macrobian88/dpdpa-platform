@@ -7,6 +7,8 @@ import OrgExport from '../models/OrgExport.js';
 import UserMembership from '../models/UserMembership.js';
 import User from '../models/User.js';
 import OrgAuditLog from '../models/OrgAuditLog.js';
+import Audit from '../models/Audit.js';
+import Query from '../models/Query.js';
 import { uploadToS3 } from '../utils/s3.js';
 import logger from '../utils/logger.js';
 
@@ -100,16 +102,28 @@ async function collectExportData(orgId, tenantId) {
 
   const activityLogs = await collectActivityLogs(orgId, tenantId);
 
-  // TODO: When audit module is implemented, collect audit data:
-  // const audits = await collectAudits(orgId, tenantId);
-  // const queries = await collectQueries(orgId, tenantId);
+  const auditsData = await withTenantTransaction(tenantId, async (transaction) => {
+    const rows = await Audit.findAll({
+      where: { organizationId: orgId },
+      transaction,
+    });
+    return rows.map((r) => r.toJSON());
+  });
+
+  const queriesData = await withTenantTransaction(tenantId, async (transaction) => {
+    const rows = await Query.findAll({
+      where: { organizationId: orgId },
+      transaction,
+    });
+    return rows.map((r) => r.toJSON());
+  });
 
   return {
     organization: orgData,
     users: usersData,
     activityLogs,
-    audits: [],
-    queries: [],
+    audits: auditsData,
+    queries: queriesData,
   };
 }
 

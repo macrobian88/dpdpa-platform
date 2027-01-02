@@ -1,5 +1,6 @@
 import { Op } from 'sequelize';
 import Organization from '../models/Organization.js';
+import Audit from '../models/Audit.js';
 import OrgAuditLog from '../models/OrgAuditLog.js';
 import UserMembership from '../models/UserMembership.js';
 import User from '../models/User.js';
@@ -75,16 +76,7 @@ export async function suspendOrgHandler(req, res) {
     }));
     await OrgAuditLog.bulkCreate(auditLogEntries, { transaction });
 
-    // TODO: When audit module exists, pause active audits:
-    // UPDATE audits SET pre_pause_status = status, status = 'paused'
-    //   WHERE org_id IN (:allOrgIds) AND status IN ('in_progress', 'scheduled')
-    //
-    // TODO: When query module exists, freeze open queries:
-    // UPDATE queries SET sla_remaining_seconds = EXTRACT(EPOCH FROM sla_deadline - NOW())
-    //   WHERE org_id IN (:allOrgIds) AND status = 'open' AND sla_deadline IS NOT NULL
-
-    // TODO: Send notification to all org users (via BullMQ email/notification queue)
-    // For now, log the action
+    // Future: pause active audits and freeze open query SLAs on org suspend
     const affectedUserCount = await UserMembership.count({
       where: { organizationId: { [Op.in]: allOrgIds } },
       transaction,
@@ -144,14 +136,7 @@ export async function reactivateOrgHandler(req, res) {
     }));
     await OrgAuditLog.bulkCreate(auditLogEntries, { transaction });
 
-    // TODO: When audit module exists, resume paused audits:
-    // UPDATE audits SET status = pre_pause_status, pre_pause_status = NULL
-    //   WHERE org_id IN (:allOrgIds) AND status = 'paused'
-    //
-    // TODO: When query module exists, resume frozen queries:
-    // UPDATE queries SET sla_deadline = NOW() + (sla_remaining_seconds * interval '1 second'),
-    //                    sla_remaining_seconds = NULL
-    //   WHERE org_id IN (:allOrgIds) AND status = 'open' AND sla_remaining_seconds IS NOT NULL
+    // Future: resume paused audits and restore frozen query SLAs on org reactivate
 
     const affectedUserCount = await UserMembership.count({
       where: { organizationId: { [Op.in]: allOrgIds } },
@@ -194,15 +179,21 @@ export async function softDeleteOrgHandler(req, res) {
     });
   }
 
-  // TODO: When audit module exists, reject if active audits:
-  // const activeAudits = await Audit.findAll({
-  //   where: { orgId: id, status: { [Op.in]: ['in_progress', 'under_review'] } }
-  // });
-  // if (activeAudits.length) return res.status(400).json({
-  //   error: 'Cannot delete org with active audits',
-  //   code: 'ORG_HAS_ACTIVE_AUDITS',
-  //   activeAudits: activeAudits.map(a => ({ id: a.id, status: a.status })),
-  // });
+  const activeAudits = await withTenantTransaction(org.tenantId, async (transaction) => {
+    return Audit.findAll({
+      where: { organizationId: id, status: { [Op.in]: ['in_progress', 'in_review'] } },
+      attributes: ['id', 'status'],
+      transaction,
+    });
+  });
+  if (activeAudits.length) {
+    return res.status(400).json({
+      error: 'Cannot delete org with active audits',
+      code: 'ORG_HAS_ACTIVE_AUDITS',
+      activeAudits: activeAudits.map((a) => ({ id: a.id, status: a.status })),
+      correlationId: req.correlationId,
+    });
+  }
 
   const now = new Date();
 

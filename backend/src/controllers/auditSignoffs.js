@@ -1,7 +1,6 @@
 import { Queue } from 'bullmq';
 import { withTenantTransaction } from '../services/tenantContext.js';
 import { createOtp, verifyOtp } from '../services/auth.js';
-import { sendOtpEmail } from '../services/email.js';
 import { sendOtpSms } from '../services/sms.js';
 import AuditSignoff from '../models/AuditSignoff.js';
 import AuditEvent from '../models/AuditEvent.js';
