@@ -102,7 +102,7 @@ export async function listDelegatesHandler(req, res, next) {
         where: { auditId: req.audit.id },
         include: [
           { model: User, as: 'user', attributes: ['id', 'name', 'email'] },
-          { model: FrameworkSection, as: 'section', attributes: ['id', 'title', 'sortOrder'] },
+          { model: FrameworkSection, as: 'section', attributes: ['id', 'title', 'displayOrder'] },
           { model: User, as: 'creator', attributes: ['id', 'name', 'email'] },
         ],
         order: [['createdAt', 'ASC']],
