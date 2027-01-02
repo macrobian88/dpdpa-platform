@@ -73,9 +73,6 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON user_memberships TO app_user;
 -- Sessions: create + read + update (invalidate sessions)
 GRANT SELECT, INSERT, UPDATE ON user_sessions TO app_user;
 
--- IP whitelist: read-only (managed by admin)
-GRANT SELECT ON user_ip_whitelist TO app_user;
-
 -- OTP tokens: full DML (create, verify, expire)
 GRANT SELECT, INSERT, UPDATE, DELETE ON otp_tokens TO app_user;
 

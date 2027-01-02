@@ -1,7 +1,7 @@
 import { NavLink } from 'react-router-dom';
 import { LayoutDashboard, Building2, Shield, ClipboardCheck, MessageSquare, BarChart3, Users, ScrollText, Settings } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth.js';
-import { getAccessibleResources } from '../utils/permissions.js';
+import { getAllAccessibleResources } from '../utils/permissions.js';
 import { NAV_ITEMS } from '../utils/constants.js';
 
 const ICON_MAP = { LayoutDashboard, Building2, Shield, ClipboardCheck, MessageSquare, BarChart3, Users, ScrollText, Settings };
@@ -13,7 +13,7 @@ const ICON_MAP = { LayoutDashboard, Building2, Shield, ClipboardCheck, MessageSq
  */
 export default function Sidebar() {
   const { user } = useAuth();
-  const accessible = user ? getAccessibleResources(user.role) : [];
+  const accessible = user ? getAllAccessibleResources(user) : [];
 
   const visibleItems = NAV_ITEMS.filter(
     (item) => item.key === 'dashboard' || accessible.includes(item.key)

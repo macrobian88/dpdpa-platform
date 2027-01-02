@@ -124,6 +124,24 @@ export function getAccessibleResources(user, orgId) {
 }
 
 /**
+ * Returns all resources accessible by a user across ALL their org memberships.
+ * Used by Sidebar to determine which nav items to show.
+ * @param {object} user
+ * @returns {string[]}
+ */
+export function getAllAccessibleResources(user) {
+  if (!user) return [];
+  if (user.isPlatformAdmin) return getAccessibleResources(user);
+  const resources = new Set();
+  for (const m of user.memberships ?? []) {
+    for (const r of getAccessibleResources(user, m.orgId)) {
+      resources.add(r);
+    }
+  }
+  return [...resources];
+}
+
+/**
  * Legacy compatibility: checks whether a role has permission on a resource/action.
  * Prefer canAccess() for per-org checks.
  * @param {string} role

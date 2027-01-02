@@ -14,7 +14,7 @@ Master rules for Claude Code when working on this repository.
 ### 2.1 Tenant ID Column
 - Every tenant-scoped table has a `tenant_id UUID NOT NULL` column with an index.
 - For `organizations`: `tenant_id = id` for root orgs, `tenant_id = root parent's id` for sub-orgs.
-- Platform-level tables (users, user_memberships, user_sessions, user_ip_whitelist, auth_events, activity_logs, frameworks, framework_sections, framework_questions) have NO `tenant_id` and NO RLS.
+- Platform-level tables (users, user_memberships, user_sessions, auth_events, activity_logs, frameworks, framework_sections, framework_controls, control_questions) have NO `tenant_id` and NO RLS.
 
 ### 2.2 Mandatory RLS Transaction Architecture
 - Tenant context is NOT middleware. No middleware makes tenant-scoped database queries.
