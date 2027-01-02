@@ -7,6 +7,7 @@ import cookieParser from 'cookie-parser';
 import env from './config/env.js';
 import { testConnection } from './config/db.js';
 import { testRedisConnection } from './config/redis.js';
+import { warmTenantCacheFromDb } from './services/tenant.js';
 import logger from './utils/logger.js';
 import './models/index.js';
 
@@ -158,6 +159,7 @@ if (process.env.NODE_ENV !== 'test') {
   const start = async () => {
     await testConnection();
     await testRedisConnection();
+    await warmTenantCacheFromDb();
 
     app.listen(PORT, () => {
       logger.info(`Server running on port ${PORT} [${env.NODE_ENV}]`);

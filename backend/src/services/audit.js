@@ -1,4 +1,5 @@
 import { withTenantTransaction } from './tenantContext.js';
+import { resolveTenantId } from './tenant.js';
 import Audit from '../models/Audit.js';
 import AuditAssignee from '../models/AuditAssignee.js';
 import AuditResponse from '../models/AuditResponse.js';
@@ -10,6 +11,7 @@ import FrameworkSection from '../models/FrameworkSection.js';
 import FrameworkControl from '../models/FrameworkControl.js';
 import Organization from '../models/Organization.js';
 import User from '../models/User.js';
+import UserMembership from '../models/UserMembership.js';
 import { PAGINATION } from '../config/constants.js';
 import { onAuditClosed } from './auditSchedule.js';
 import logger from '../utils/logger.js';
@@ -113,11 +115,36 @@ export async function listAudits({ user, query }) {
   if (query.orgId) where.organizationId = query.orgId;
   if (query.status) where.status = query.status;
 
-  if (!user.isPlatformAdmin) {
-    const orgIds = (user.memberships || []).map((m) => m.organizationId);
-    where.organizationId = where.organizationId
-      ? (orgIds.includes(where.organizationId) ? where.organizationId : '__none__')
-      : orgIds;
+  let orgIds;
+  if (query.orgId) {
+    if (!user.isPlatformAdmin) {
+      const userOrgIds = (user.memberships || []).map((m) => m.organizationId);
+      if (!userOrgIds.includes(query.orgId)) {
+        return { data: [], meta: { total: 0, page, limit, totalPages: 0 } };
+      }
+    }
+    orgIds = [query.orgId];
+  } else if (user.isPlatformAdmin) {
+    const allMemberships = await UserMembership.findAll({
+      attributes: ['organizationId'],
+      group: ['organizationId'],
+      raw: true,
+    });
+    orgIds = allMemberships.map((m) => m.organizationId);
+  } else {
+    orgIds = (user.memberships || []).map((m) => m.organizationId);
+    where.organizationId = orgIds;
+  }
+
+  if (!orgIds.length) {
+    return { data: [], meta: { total: 0, page, limit, totalPages: 0 } };
+  }
+
+  const tenantToOrgs = {};
+  for (const oid of orgIds) {
+    const tid = await resolveTenantId(oid);
+    if (!tenantToOrgs[tid]) tenantToOrgs[tid] = [];
+    tenantToOrgs[tid].push(oid);
   }
 
   const include = [
@@ -131,18 +158,29 @@ export async function listAudits({ user, query }) {
     include[2].required = true;
   }
 
-  const { count, rows } = await Audit.findAndCountAll({
-    where,
-    include,
-    order: [['createdAt', 'DESC']],
-    limit,
-    offset,
-    distinct: true,
-  });
+  let allRows = [];
+  for (const [tid, tOrgIds] of Object.entries(tenantToOrgs)) {
+    const tenantWhere = { ...where };
+    if (!tenantWhere.organizationId) tenantWhere.organizationId = tOrgIds;
+
+    const rows = await withTenantTransaction(tid, async (transaction) => {
+      return Audit.findAll({
+        where: tenantWhere,
+        include,
+        order: [['createdAt', 'DESC']],
+        transaction,
+      });
+    });
+    allRows.push(...rows);
+  }
+
+  allRows.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  const total = allRows.length;
+  const paginatedRows = allRows.slice(offset, offset + limit);
 
   return {
-    data: rows,
-    meta: { total: count, page, limit, totalPages: Math.ceil(count / limit) },
+    data: paginatedRows,
+    meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
   };
 }
 

@@ -1,11 +1,13 @@
+import { sequelize } from '../config/db.js';
 import redis from '../config/redis.js';
+import logger from '../utils/logger.js';
 
 const TENANT_MAP_PREFIX = 'org_tenant:';
 const TENANT_MAP_TTL = 86400; // 24 hours
 
 /**
  * Resolves the tenant ID for a given org ID from Redis cache.
- * Cache MUST be present — see warmTenantCache.js for cold-start.
+ * Falls back to a direct DB query (works when connecting as superuser).
  * @param {string} orgId - The organization UUID
  * @returns {Promise<string>} The resolved tenant UUID
  */
@@ -14,8 +16,38 @@ export async function resolveTenantId(orgId) {
   if (tenantId) {
     return tenantId;
   }
-  // Fallback: orgId is the tenant (root org assumption)
+  try {
+    const rows = await sequelize.query(
+      'SELECT tenant_id FROM organizations WHERE id = :orgId LIMIT 1',
+      { replacements: { orgId }, type: sequelize.constructor.QueryTypes.SELECT },
+    );
+    if (rows.length > 0 && rows[0].tenant_id) {
+      await setTenantMapping(orgId, rows[0].tenant_id);
+      return rows[0].tenant_id;
+    }
+  } catch { /* RLS may block — fall through */ }
   return orgId;
+}
+
+/**
+ * Warms the tenant cache by querying organizations directly.
+ * Works in dev with superuser connection; in production use warmTenantCache.js
+ * which queries v_org_tenant_map (BYPASSRLS view).
+ * @returns {Promise<void>}
+ */
+export async function warmTenantCacheFromDb() {
+  try {
+    const rows = await sequelize.query(
+      'SELECT id, tenant_id FROM organizations',
+      { type: sequelize.constructor.QueryTypes.SELECT },
+    );
+    if (rows.length > 0) {
+      await bulkSetTenantMappings(rows);
+      logger.info(`Tenant cache warmed on startup: ${rows.length} org→tenant mappings`);
+    }
+  } catch (err) {
+    logger.warn('Tenant cache warm-up skipped (run warmTenantCache.js manually):', err.message);
+  }
 }
 
 /**
