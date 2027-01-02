@@ -1,8 +1,18 @@
-import { useState, useEffect, useCallback } from 'react';
-import { Loader2, Upload, RotateCcw, Save, Image, Eye } from 'lucide-react';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { Loader2, Upload, RotateCcw, Save, Image, Eye, Mail, ChevronDown } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { getOrgBranding, updateOrgBranding, uploadLogo, uploadFavicon } from '../../../api/branding.js';
+import { getOrgBranding, updateOrgBranding, uploadLogo, uploadFavicon, getEmailPreview } from '../../../api/branding.js';
 import Button from '../../../components/Button.jsx';
+
+const EMAIL_TEMPLATES = [
+  { value: 'otp', label: 'OTP Verification' },
+  { value: 'invitation', label: 'Invitation' },
+  { value: 'query-raised', label: 'Query Raised' },
+  { value: 'query-escalated', label: 'Query Escalated' },
+  { value: 'audit-status', label: 'Audit Status Change' },
+  { value: 'report-ready', label: 'Report Ready' },
+  { value: 'digest', label: 'Notification Digest' },
+];
 
 const DEFAULTS = {
   primaryColor: '#1E40AF',
@@ -24,6 +34,10 @@ export default function OrgBrandingTab({ orgId }) {
   const [logoUploading, setLogoUploading] = useState(false);
   const [faviconUploading, setFaviconUploading] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
+  const [selectedTemplate, setSelectedTemplate] = useState('otp');
+  const [emailPreviewHtml, setEmailPreviewHtml] = useState('');
+  const [emailPreviewLoading, setEmailPreviewLoading] = useState(false);
+  const iframeRef = useRef(null);
 
   const fetchBranding = useCallback(async () => {
     setLoading(true);
@@ -105,6 +119,32 @@ export default function OrgBrandingTab({ orgId }) {
   const resetField = (field) => {
     setForm((prev) => ({ ...prev, [field]: DEFAULTS[field] }));
   };
+
+  const fetchEmailPreview = useCallback(async (template) => {
+    setEmailPreviewLoading(true);
+    try {
+      const { data: html } = await getEmailPreview(orgId, template);
+      setEmailPreviewHtml(html);
+    } catch {
+      setEmailPreviewHtml('<p style="padding:24px;color:#666;">Failed to load email preview.</p>');
+    } finally {
+      setEmailPreviewLoading(false);
+    }
+  }, [orgId]);
+
+  const handleTemplateChange = (template) => {
+    setSelectedTemplate(template);
+    fetchEmailPreview(template);
+  };
+
+  useEffect(() => {
+    if (iframeRef.current && emailPreviewHtml) {
+      const doc = iframeRef.current.contentDocument;
+      doc.open();
+      doc.write(emailPreviewHtml);
+      doc.close();
+    }
+  }, [emailPreviewHtml]);
 
   if (loading) {
     return (
@@ -356,6 +396,60 @@ export default function OrgBrandingTab({ orgId }) {
             </div>
           </div>
         )}
+      </div>
+
+      {/* Email Template Preview */}
+      <div className="rounded-lg border border-gray-200 p-6">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Mail size={18} className="text-gray-500" />
+            <h3 className="text-base font-semibold text-gray-900">Email Template Preview</h3>
+          </div>
+          <div className="flex items-center gap-3">
+            <label className="text-xs font-medium text-gray-500">Template:</label>
+            <div className="relative">
+              <select
+                value={selectedTemplate}
+                onChange={(e) => handleTemplateChange(e.target.value)}
+                className="appearance-none rounded-lg border border-gray-300 bg-white py-1.5 pl-3 pr-8 text-sm font-medium text-gray-700 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+              >
+                {EMAIL_TEMPLATES.map((t) => (
+                  <option key={t.value} value={t.value}>{t.label}</option>
+                ))}
+              </select>
+              <ChevronDown size={14} className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-gray-400" />
+            </div>
+            <Button variant="ghost" size="sm" onClick={() => fetchEmailPreview(selectedTemplate)} disabled={emailPreviewLoading}>
+              {emailPreviewLoading ? <Loader2 size={14} className="animate-spin" /> : 'Refresh'}
+            </Button>
+          </div>
+        </div>
+
+        <div className="mt-4">
+          {emailPreviewHtml ? (
+            <div className="overflow-hidden rounded-lg border border-gray-200 bg-gray-50">
+              <iframe
+                ref={iframeRef}
+                title="Email Preview"
+                sandbox="allow-same-origin"
+                className="h-[600px] w-full border-0"
+              />
+            </div>
+          ) : (
+            <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-gray-300 bg-gray-50 py-16">
+              <Mail size={32} className="mb-2 text-gray-300" />
+              <p className="text-sm text-gray-500">Select a template and click Refresh to preview</p>
+              <Button variant="ghost" size="sm" className="mt-3" onClick={() => fetchEmailPreview(selectedTemplate)}>
+                Load Preview
+              </Button>
+            </div>
+          )}
+        </div>
+
+        <p className="mt-3 text-xs text-gray-400">
+          These templates are used for all system emails sent to your organization's users.
+          Base templates can be edited by the platform administrator.
+        </p>
       </div>
     </div>
   );

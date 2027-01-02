@@ -11,3 +11,11 @@ export const uploadLogo = (orgId, formData) => api.post(`/organizations/${orgId}
 
 /** @param {string} orgId @param {FormData} formData */
 export const uploadFavicon = (orgId, formData) => api.post(`/organizations/${orgId}/branding/favicon`, formData);
+
+/** @param {string} orgId @param {string} template */
+export const getEmailPreview = (orgId, template) =>
+  api.get(`/organizations/${orgId}/branding/email-preview`, {
+    params: { template },
+    responseType: 'text',
+    transformResponse: [(data) => data],
+  });
