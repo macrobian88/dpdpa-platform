@@ -11,7 +11,7 @@ export const createSubOrgSchema = Joi.object({
   cin: Joi.string().max(21).allow(null, ''),
   gstin: Joi.string().max(15).allow(null, ''),
   primaryContactName: Joi.string().max(255).allow(null, ''),
-  primaryContactEmail: Joi.string().email().max(255).allow(null, ''),
+  primaryContactEmail: Joi.string().email({ tlds: { allow: false } }).max(255).allow(null, ''),
   primaryContactPhone: Joi.string().max(20).allow(null, ''),
   addressLine1: Joi.string().max(255).allow(null, ''),
   addressLine2: Joi.string().max(255).allow(null, ''),

@@ -6,7 +6,7 @@ export const createScheduledReportSchema = Joi.object({
   frequency: Joi.string().valid('weekly', 'monthly').required(),
   day_of_week: Joi.number().integer().min(0).max(6).allow(null).optional(),
   day_of_month: Joi.number().integer().min(1).max(28).allow(null).optional(),
-  recipients: Joi.array().items(Joi.string().email()).min(1).max(50).required(),
+  recipients: Joi.array().items(Joi.string().email({ tlds: { allow: false } })).min(1).max(50).required(),
   filters: Joi.object({
     org_ids: Joi.array().items(Joi.string().uuid()).optional(),
     framework_ids: Joi.array().items(Joi.string().uuid()).optional(),
@@ -20,7 +20,7 @@ export const updateScheduledReportSchema = Joi.object({
   frequency: Joi.string().valid('weekly', 'monthly').optional(),
   day_of_week: Joi.number().integer().min(0).max(6).allow(null).optional(),
   day_of_month: Joi.number().integer().min(1).max(28).allow(null).optional(),
-  recipients: Joi.array().items(Joi.string().email()).min(1).max(50).optional(),
+  recipients: Joi.array().items(Joi.string().email({ tlds: { allow: false } })).min(1).max(50).optional(),
   filters: Joi.object({
     org_ids: Joi.array().items(Joi.string().uuid()).optional(),
     framework_ids: Joi.array().items(Joi.string().uuid()).optional(),
