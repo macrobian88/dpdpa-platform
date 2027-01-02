@@ -136,7 +136,7 @@ async function seed() {
     industry: 'Information Technology',
     size: 'large',
     cin: 'U72200KA2019PTC098765',
-    gstin: '29NOVATK1234F1Z8',
+    gstin: '29AABCN1234F1Z5',
     isSdf: true,
     sdfEffectiveDate: '2026-01-15',
     primaryContactName: 'Dr. Meera Iyer',
