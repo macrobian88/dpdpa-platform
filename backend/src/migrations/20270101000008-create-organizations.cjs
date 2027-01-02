@@ -46,6 +46,14 @@ module.exports = {
       await query(`CREATE INDEX idx_organizations_status ON organizations (status)`);
       await query(`CREATE INDEX idx_organizations_is_sdf ON organizations (is_sdf)`);
       await query(`CREATE INDEX idx_organizations_name ON organizations (name)`);
+
+      await query(`ALTER TABLE organizations ENABLE ROW LEVEL SECURITY`);
+      await query(`ALTER TABLE organizations FORCE ROW LEVEL SECURITY`);
+      await query(`
+        CREATE POLICY tenant_isolation ON organizations
+          USING (tenant_id = safe_current_tenant_id())
+          WITH CHECK (tenant_id = safe_current_tenant_id())
+      `);
     });
   },
 

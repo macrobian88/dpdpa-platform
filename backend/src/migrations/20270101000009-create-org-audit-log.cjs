@@ -22,6 +22,14 @@ module.exports = {
       await query(`CREATE INDEX idx_org_audit_log_org_id ON org_audit_log (org_id)`);
       await query(`CREATE INDEX idx_org_audit_log_action ON org_audit_log (action)`);
       await query(`CREATE INDEX idx_org_audit_log_created_at ON org_audit_log (created_at)`);
+
+      await query(`ALTER TABLE org_audit_log ENABLE ROW LEVEL SECURITY`);
+      await query(`ALTER TABLE org_audit_log FORCE ROW LEVEL SECURITY`);
+      await query(`
+        CREATE POLICY tenant_isolation ON org_audit_log
+          USING (tenant_id = safe_current_tenant_id())
+          WITH CHECK (tenant_id = safe_current_tenant_id())
+      `);
     });
   },
 
