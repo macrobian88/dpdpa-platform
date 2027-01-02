@@ -36,6 +36,7 @@ import scheduledReportRoutes from './routes/scheduledReports.js';
 import activityLogRoutes from './routes/activityLogs.js';
 import { auditEvidenceRouter, evidenceRouter } from './routes/evidence.js';
 import { platformTemplateRouter, tenantTemplateRouter, controlTemplateRouter, templateDownloadRouter } from './routes/evidenceTemplates.js';
+import { platformSettingsRouter, orgSettingsRouter } from './routes/settings.js';
 
 const app = express();
 
@@ -113,6 +114,8 @@ app.use('/api/platform-evidence-templates', platformTemplateRouter);
 app.use('/api/evidence-templates', tenantTemplateRouter);
 app.use('/api/controls/:controlId/templates', controlTemplateRouter);
 app.use('/api/evidence-templates', templateDownloadRouter);
+app.use('/api/settings/platform', platformSettingsRouter);
+app.use('/api/organizations/:orgId/settings', orgSettingsRouter);
 
 // ---------------------------------------------------------------------------
 // 404 catch-all

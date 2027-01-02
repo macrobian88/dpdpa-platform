@@ -34,6 +34,8 @@ import OutboxEvent from './OutboxEvent.js';
 import ActivityLog from './ActivityLog.js';
 import PlatformEvidenceTemplate from './PlatformEvidenceTemplate.js';
 import TenantEvidenceTemplate from './TenantEvidenceTemplate.js';
+import PlatformSetting from './PlatformSetting.js';
+import TenantSetting from './TenantSetting.js';
 
 const models = {
   User,
@@ -71,6 +73,8 @@ const models = {
   ActivityLog,
   PlatformEvidenceTemplate,
   TenantEvidenceTemplate,
+  PlatformSetting,
+  TenantSetting,
 };
 
 Object.values(models).forEach((model) => {
