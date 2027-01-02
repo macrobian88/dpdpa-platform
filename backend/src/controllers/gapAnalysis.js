@@ -7,6 +7,7 @@ import {
 import { collectReportData, generateReportHtml } from '../services/auditReport.js';
 import { withTenantTransaction } from '../services/tenantContext.js';
 import Audit from '../models/Audit.js';
+import Organization from '../models/Organization.js';
 import AuditResponse from '../models/AuditResponse.js';
 import FrameworkControl from '../models/FrameworkControl.js';
 import FrameworkSection from '../models/FrameworkSection.js';
@@ -102,7 +103,7 @@ export async function exportGapAnalysisHandler(req, res) {
     const audit = await withTenantTransaction(tenantId, (transaction) =>
       Audit.findByPk(auditId, {
         where: { tenantId },
-        include: [{ model: (await import('../models/Organization.js')).default, as: 'organization', attributes: ['name'] }],
+        include: [{ model: Organization, as: 'organization', attributes: ['name'] }],
         transaction,
       })
     );
