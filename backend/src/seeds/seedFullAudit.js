@@ -435,9 +435,8 @@ async function seed() {
       { type: 'remediation_created', desc: 'Remediation items created for non-compliant controls', by: IDS.dpo, date: '2026-03-11', meta: { count: 2 } },
       { type: 'evidence_uploaded', desc: 'Updated Consent Management Policy v4 uploaded', by: IDS.leadAssessor, date: '2026-03-15', meta: { fileName: 'Consent_Management_Policy_v4_FINAL.pdf', version: 2 } },
       { type: 'status_change', desc: 'Audit moved to Under Review', by: IDS.dpo, date: '2026-03-18', meta: { from: 'in_progress', to: 'under_review' } },
-      { type: 'signoff_completed', desc: 'Lead Assessor sign-off received', by: IDS.leadAssessor, date: '2026-03-20', meta: { role: 'lead_assessor' } },
+      { type: 'signoff_completed', desc: 'Assessor sign-off received', by: IDS.leadAssessor, date: '2026-03-20', meta: { role: 'assessor' } },
       { type: 'signoff_completed', desc: 'DPO sign-off received', by: IDS.dpo, date: '2026-03-22', meta: { role: 'org_admin' } },
-      { type: 'signoff_completed', desc: 'CISO sign-off received', by: IDS.ciso, date: '2026-03-23', meta: { role: 'org_admin' } },
       { type: 'status_change', desc: 'Audit completed and closed', by: IDS.dpo, date: '2026-03-25', meta: { from: 'under_review', to: 'completed' } },
       { type: 'comment_added', desc: 'Final audit summary: Overall compliance score 78%. Two critical remediation items created for children data consent and third-party DPAs.', by: IDS.dpo, date: '2026-03-25', meta: { type: 'summary' } },
     ];
@@ -465,13 +464,7 @@ async function seed() {
       signedAt: new Date('2026-03-22T10:15:00Z'),
       ipAddress: '10.0.1.10', otpVerified: true,
     }, { transaction });
-    await AuditSignoff.create({
-      tenantId: IDS.org, auditId: IDS.audit,
-      userId: IDS.ciso, role: 'org_admin',
-      signedAt: new Date('2026-03-23T16:45:00Z'),
-      ipAddress: '10.0.1.15', otpVerified: true,
-    }, { transaction });
-    console.log('   3 sign-offs recorded.');
+    console.log('   2 sign-offs recorded.');
 
     // ── 4i. Queries with full message threads ─────────────────────
     const queryDefs = [
@@ -647,7 +640,7 @@ async function seed() {
     // ── 4m. Tenant Settings ───────────────────────────────────────
     const settings = [
       { key: 'audit.autoAssignDpo', value: { enabled: true, dpoUserId: IDS.dpo }, desc: 'Auto-assign DPO to new audits' },
-      { key: 'audit.requireSignoff', value: { enabled: true, roles: ['org_admin', 'lead_assessor'], minSignoffs: 2 }, desc: 'Require dual sign-off' },
+      { key: 'audit.requireSignoff', value: { enabled: true, roles: ['org_admin', 'assessor'], minSignoffs: 2 }, desc: 'Require dual sign-off' },
       { key: 'audit.sdfInclusionDefault', value: { enabled: true }, desc: 'Include SDF controls by default' },
       { key: 'notifications.slaWarningDays', value: { days: 5 }, desc: 'SLA warning threshold' },
       { key: 'notifications.digestFrequency', value: { frequency: 'daily', time: '09:00' }, desc: 'Notification digest time' },
